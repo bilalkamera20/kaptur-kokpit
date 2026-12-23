@@ -505,7 +505,7 @@ class SettingsController(
         area.addView(row)
     }
 
-    private fun addSliderRow(area: LinearLayout, title: String, value: Float, min: Float, max: Float, onChanged: (Float) -> Unit) {
+    private fun addSliderRow(area: LinearLayout, title: String, value: Float, minVal: Float, maxVal: Float, onChanged: (Float) -> Unit) {
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(UiFactory.dp(context, 14f), UiFactory.dp(context, 10f), UiFactory.dp(context, 14f), UiFactory.dp(context, 10f))
@@ -517,10 +517,10 @@ class SettingsController(
         val valTv = TextView(context).apply { text = String.format("%.2f", value); textSize = 12f; setTextColor(currentTheme.accent) }
         top.addView(lbl); top.addView(valTv)
         val seek = SeekBar(context).apply {
-            max = 100; progress = (((value - min) / (max - min)) * 100).toInt().coerceIn(0, 100)
+            max = 100; progress = (((value - minVal) / (maxVal - minVal)) * 100).toInt().coerceIn(0, 100)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
-                    val v = min + (p / 100f) * (max - min)
+                    val v = minVal + (p / 100f) * (maxVal - minVal)
                     valTv.text = String.format("%.2f", v)
                     if (fromUser) onChanged(v)
                 }

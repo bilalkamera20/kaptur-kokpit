@@ -175,7 +175,7 @@ class SpectrumView @JvmOverloads constructor(
                 val norm = i.toFloat() / steps
                 val env = sin(norm * Math.PI).toFloat()
                 val freq = 3.5 + layer * 1.4
-                val spd = if (isAnimating) phase * (2.1 - layer * 0.4) else layer * 0.5f
+                val spd = if (isAnimating) phase * (2.1 - layer * 0.4) else layer * 0.5
                 val y = cy + sin(norm * Math.PI * 2 * freq + spd).toFloat() * ampMax * env * (if (isAnimating) 1f - layer * 0.2f else 0.12f)
                 if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
