@@ -26,6 +26,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
+/**
+ * TV & IPTV screen with TOP wide live video stage and BOTTOM scrollable channel list.
+ * No speed/driving video block — video stays active while driving!
+ */
 class TvController(
     private val context: Context,
     private val scope: CoroutineScope,
@@ -40,7 +44,10 @@ class TvController(
     private var query = ""
     private var isFullscreen = false
 
-    private var listContainer: LinearLayout? = null
+    private var listWrap: LinearLayout? = null
+    private var topToolbar: LinearLayout? = null
+    private var groupScroll: HorizontalScrollView? = null
+    private var playerWrap: FrameLayout? = null
     private var playerView: PlayerView? = null
     private var nowPlayingLabel: TextView? = null
     private var groupBar: LinearLayout? = null
@@ -56,17 +63,66 @@ class TvController(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 6f), UiFactory.dp(context, 8f), UiFactory.dp(context, 6f))
+            setPadding(UiFactory.dp(context, 6f), UiFactory.dp(context, 4f), UiFactory.dp(context, 6f), UiFactory.dp(context, 4f))
         }
 
-        // Top toolbar
-        val top = LinearLayout(context).apply {
+        // TOP: Wide Live Video Player (52% height, edge-to-edge width)
+        val pWrap = FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.50f)
+            background = UiFactory.glassCardBg(context, Color.BLACK, theme.cardStroke, 14f)
+        }
+        playerWrap = pWrap
+        val pv = PlayerView(context).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            useController = true
+            keepScreenOn = true
+            setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+        }
+        playerView = pv
+        getPlaybackService()?.let { svc ->
+            if (!svc.currentIsRadio) pv.player = svc.exoPlayer
+        }
+        pWrap.addView(pv)
+
+        val overlayTop = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, UiFactory.dp(context, 6f))
+            setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 5f), UiFactory.dp(context, 8f), UiFactory.dp(context, 5f))
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP
+            )
+            setBackgroundColor(Color.parseColor("#8A000000"))
         }
-        top.addView(UiFactory.pillButton(context, "← Geri", theme) { onBack() })
-        top.addView(space(6f))
+        nowPlayingLabel = TextView(context).apply {
+            text = "📺 Kanal seçin (Yolculukta kapanmaz)"
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            maxLines = 1
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val fsBtn = UiFactory.pillButton(context, "⛶ Tam Ekran", theme) {
+            toggleFullscreen()
+        }
+        overlayTop.addView(nowPlayingLabel)
+        overlayTop.addView(fsBtn)
+        pWrap.addView(overlayTop)
+        root.addView(pWrap)
+
+        // MIDDLE: Search + Refresh + Category chips
+        val toolbar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, UiFactory.dp(context, 6f), 0, UiFactory.dp(context, 4f))
+        }
+        topToolbar = toolbar
+        toolbar.addView(UiFactory.pillButton(context, "← Geri", theme) { onBack() })
+        toolbar.addView(space(5f))
         val search = EditText(context).apply {
             hint = "Kanal ara... (örn: TRT 1, ATV, Spor)"
             setHintTextColor(theme.textSecondary)
@@ -85,96 +141,58 @@ class TvController(
                 override fun afterTextChanged(s: Editable?) {}
             })
         }
-        top.addView(search)
-        top.addView(space(6f))
-        top.addView(UiFactory.pillButton(context, "↻ Yenile", theme) { loadChannels(force = true) })
-        root.addView(top)
+        toolbar.addView(search)
+        toolbar.addView(space(5f))
+        toolbar.addView(UiFactory.pillButton(context, "↻ Yenile", theme) { loadChannels(force = true) })
+        root.addView(toolbar)
 
-        // Category pills
-        val groupScroll = HorizontalScrollView(context).apply {
+        val gScroll = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
-            setPadding(0, 0, 0, UiFactory.dp(context, 6f))
+            setPadding(0, 0, 0, UiFactory.dp(context, 4f))
         }
+        groupScroll = gScroll
         groupBar = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        groupScroll.addView(groupBar)
-        root.addView(groupScroll)
+        gScroll.addView(groupBar)
+        root.addView(gScroll)
 
-        // Content split: Left list + Right Video Player (NO driving video block!)
-        val content = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
-        }
-
-        val leftWrap = LinearLayout(context).apply {
+        // BOTTOM: Scrollable Channel List (50% height)
+        val lWrap = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.40f)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.50f)
             background = UiFactory.glassCardBg(context, theme.cardBg, theme.cardStroke, 14f)
             setPadding(UiFactory.dp(context, 4f), UiFactory.dp(context, 4f), UiFactory.dp(context, 4f), UiFactory.dp(context, 4f))
         }
-        listContainer = leftWrap
+        listWrap = lWrap
         val rv = RecyclerView(context).apply {
             layoutManager = LinearLayoutManager(context)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT)
         }
         adapter = ChannelAdapter()
         rv.adapter = adapter
-        leftWrap.addView(rv)
-        content.addView(leftWrap)
-
-        // Right video pane
-        val playerWrap = FrameLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.60f).apply {
-                marginStart = UiFactory.dp(context, 8f)
-            }
-            background = UiFactory.glassCardBg(context, Color.BLACK, theme.cardStroke, 14f)
-        }
-        val pv = PlayerView(context).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
-            useController = true
-            setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-        }
-        playerView = pv
-        getPlaybackService()?.let { svc ->
-            if (!svc.currentIsRadio) pv.player = svc.exoPlayer
-        }
-        playerWrap.addView(pv)
-
-        val overlayTop = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(UiFactory.dp(context, 10f), UiFactory.dp(context, 6f), UiFactory.dp(context, 10f), UiFactory.dp(context, 6f))
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP
-            )
-            setBackgroundColor(Color.parseColor("#88000000"))
-        }
-        nowPlayingLabel = TextView(context).apply {
-            text = "Kanal seçin (Yolculukta video kilidi yok)"
-            textSize = 12.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val fsBtn = UiFactory.pillButton(context, "⛶ Tam Ekran", theme) {
-            isFullscreen = !isFullscreen
-            listContainer?.visibility = if (isFullscreen) View.GONE else View.VISIBLE
-            (playerWrap.layoutParams as LinearLayout.LayoutParams).weight = if (isFullscreen) 1f else 0.60f
-            playerWrap.requestLayout()
-        }
-        overlayTop.addView(nowPlayingLabel)
-        overlayTop.addView(fsBtn)
-        playerWrap.addView(overlayTop)
-
-        content.addView(playerWrap)
-        root.addView(content)
+        lWrap.addView(rv)
+        root.addView(lWrap)
 
         loadChannels(force = false)
         return root
+    }
+
+    private fun toggleFullscreen() {
+        isFullscreen = !isFullscreen
+        val vis = if (isFullscreen) View.GONE else View.VISIBLE
+        topToolbar?.visibility = vis
+        groupScroll?.visibility = vis
+        listWrap?.visibility = vis
+        (playerWrap?.layoutParams as? LinearLayout.LayoutParams)?.weight = if (isFullscreen) 1f else 0.50f
+        playerWrap?.requestLayout()
+    }
+
+    fun reattachPlayer() {
+        getPlaybackService()?.let { svc ->
+            if (!svc.currentIsRadio && svc.currentIsVideo) {
+                playerView?.player = svc.exoPlayer
+                nowPlayingLabel?.text = "📺 ${svc.currentTitle}"
+            }
+        }
     }
 
     private fun loadChannels(force: Boolean) {
@@ -183,7 +201,13 @@ class TvController(
             allChannels = m3uRepo.loadChannels(forceRefresh = force).filter { !it.isRadio }
             buildGroups()
             applyFilter()
-            nowPlayingLabel?.text = "${allChannels.size} kanal hazır • Bir kanal seçin"
+            val svc = getPlaybackService()
+            if (svc != null && svc.currentIsVideo && svc.currentUrl.isNotBlank()) {
+                playerView?.player = svc.exoPlayer
+                nowPlayingLabel?.text = "📺 ${svc.currentTitle}"
+            } else {
+                nowPlayingLabel?.text = "${allChannels.size} kanal hazır • Aşağıdan kanal seçin"
+            }
         }
     }
 
@@ -254,7 +278,7 @@ class TvController(
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(UiFactory.dp(context, 10f), UiFactory.dp(context, 8f), UiFactory.dp(context, 8f), UiFactory.dp(context, 8f))
+                setPadding(UiFactory.dp(context, 12f), UiFactory.dp(context, 9f), UiFactory.dp(context, 10f), UiFactory.dp(context, 9f))
                 layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             }
             val texts = LinearLayout(context).apply {
@@ -262,18 +286,18 @@ class TvController(
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
             val name = TextView(context).apply {
-                textSize = 13f
+                textSize = 13.5f
                 typeface = Typeface.DEFAULT_BOLD
                 maxLines = 1
             }
             val grp = TextView(context).apply {
-                textSize = 10f
+                textSize = 10.5f
                 maxLines = 1
             }
             texts.addView(name)
             texts.addView(grp)
             val fav = TextView(context).apply {
-                textSize = 16f
+                textSize = 18f
                 setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 2f), UiFactory.dp(context, 4f), UiFactory.dp(context, 2f))
             }
             row.addView(texts)
@@ -293,7 +317,9 @@ class TvController(
             holder.grp.setTextColor(currentTheme.textSecondary)
             holder.fav.text = if (isFav) "★" else "☆"
             holder.fav.setTextColor(if (isFav) currentTheme.accent else currentTheme.textSecondary)
-            holder.row.setBackgroundColor(if (active) currentTheme.accentSoft else Color.TRANSPARENT)
+            holder.row.background = if (active) {
+                UiFactory.glassCardBg(context, currentTheme.accentSoft, currentTheme.accent, 10f, 1f)
+            } else null
 
             holder.row.setOnClickListener { playChannel(ch) }
             holder.fav.setOnClickListener {

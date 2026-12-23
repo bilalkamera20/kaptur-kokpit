@@ -63,6 +63,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
 
     var onStateChanged: ((title: String, subtitle: String, isPlaying: Boolean, isVideo: Boolean) -> Unit)? = null
     var onError: ((String) -> Unit)? = null
+    private var lastBtnTapMs = 0L
+    private var btnTapCount = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -117,6 +119,30 @@ class PlaybackService : MediaBrowserServiceCompat() {
 
         mediaSession = MediaSessionCompat(this, "KapturKokpitSession").apply {
             setCallback(object : MediaSessionCompat.Callback() {
+                override fun onMediaButtonEvent(mediaButtonEvent: Intent?): Boolean {
+                    val ke = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                        mediaButtonEvent?.getParcelableExtra(Intent.EXTRA_KEY_EVENT, android.view.KeyEvent::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        mediaButtonEvent?.getParcelableExtra(Intent.EXTRA_KEY_EVENT)
+                    }
+                    if (ke != null && ke.action == android.view.KeyEvent.ACTION_DOWN && ke.repeatCount == 0) {
+                        val prefs = KapturApp.instance.prefs
+                        if (prefs.mediaButtonTriggerClicks > 0 && ke.keyCode == prefs.mediaButtonTriggerKeyCode) {
+                            val now = System.currentTimeMillis()
+                            if (now - lastBtnTapMs > 900L) btnTapCount = 0
+                            lastBtnTapMs = now
+                            btnTapCount++
+                            if (btnTapCount >= prefs.mediaButtonTriggerClicks) {
+                                btnTapCount = 0
+                                sendBroadcast(Intent(WakeWordService.BROADCAST_WAKE_DETECTED).setPackage(packageName).putExtra(WakeWordService.EXTRA_COMMAND, ""))
+                                return true
+                            }
+                        }
+                    }
+                    return super.onMediaButtonEvent(mediaButtonEvent)
+                }
+
                 override fun onPlay() {
                     if (exoPlayer.playbackState == Player.STATE_IDLE && currentUrl.isNotBlank()) {
                         playStream(currentTitle, currentUrl, currentIsRadio, !currentIsRadio)

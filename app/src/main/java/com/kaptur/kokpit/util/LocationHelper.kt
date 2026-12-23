@@ -183,16 +183,27 @@ class LocationHelper(private val context: Context) : LocationListener, SensorEve
         withContext(Dispatchers.IO) {
             try {
                 val enc = java.net.URLEncoder.encode(query, "UTF-8")
-                val url = "https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=tr&q=$enc"
-                val req = Request.Builder().url(url).header("User-Agent", "KapturKokpit/1.0").build()
-                client.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) return@withContext null
-                    val arr = JSONArray(resp.body?.string().orEmpty())
-                    if (arr.length() == 0) return@withContext null
-                    val item = arr.getJSONObject(0)
-                    val label = item.optString("display_name", query).split(",").take(2).joinToString(", ")
-                    Triple(label, item.getDouble("lat"), item.getDouble("lon"))
+                val minLon = lastLon - 1.5
+                val maxLon = lastLon + 1.5
+                val minLat = lastLat - 1.5
+                val maxLat = lastLat + 1.5
+                val urls = listOf(
+                    "https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=tr&viewbox=$minLon,$maxLat,$maxLon,$minLat&accept-language=tr&q=$enc",
+                    "https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=tr&q=$enc"
+                )
+                for (url in urls) {
+                    val req = Request.Builder().url(url).header("User-Agent", "KapturKokpit/1.1").build()
+                    client.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) return@use
+                        val arr = JSONArray(resp.body?.string().orEmpty())
+                        if (arr.length() > 0) {
+                            val item = arr.getJSONObject(0)
+                            val label = item.optString("display_name", query).split(",").take(2).joinToString(", ")
+                            return@withContext Triple(label, item.getDouble("lat"), item.getDouble("lon"))
+                        }
+                    }
                 }
+                null
             } catch (_: Exception) {
                 null
             }

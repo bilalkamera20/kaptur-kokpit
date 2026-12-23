@@ -3,7 +3,6 @@ package com.kaptur.kokpit.ui
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -21,8 +20,11 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -35,6 +37,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.kaptur.kokpit.KapturApp
 import com.kaptur.kokpit.R
 import com.kaptur.kokpit.data.AppScreen
@@ -78,12 +82,16 @@ class MainActivity : AppCompatActivity() {
 
     private var playbackService: PlaybackService? = null
     private var serviceBound = false
+    private var inAppRecognizer: SpeechRecognizer? = null
+
+    private var keyCaptureListener: ((Int) -> Unit)? = null
+    private var lastHardwareTapMs = 0L
+    private var hardwareTapCount = 0
 
     private var currentTheme: ThemePalette = Themes.byId("gold")
     private var currentScreen: AppScreen = AppScreen.DASHBOARD
     private var currentStreet = "Mevcut Yol"
 
-    // Root views
     private lateinit var rootFrame: FrameLayout
     private lateinit var bgView: PatternBackgroundView
     private lateinit var shellContainer: LinearLayout
@@ -93,7 +101,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rightSplitHolder: FrameLayout
     private lateinit var dockBar: LinearLayout
 
-    // Live header/dock widgets
     private var clockLabel: TextView? = null
     private var dateLabel: TextView? = null
     private var brandTitleLabel: TextView? = null
@@ -107,7 +114,6 @@ class MainActivity : AppCompatActivity() {
     private var voiceOverlay: LinearLayout? = null
     private var voiceStatusText: TextView? = null
 
-    // Controllers
     private lateinit var dashboardCtrl: DashboardController
     private lateinit var mapCtrl: MapController
     private lateinit var tvCtrl: TvController
@@ -119,6 +125,7 @@ class MainActivity : AppCompatActivity() {
 
     private var dashboardView: View? = null
     private var mapView: View? = null
+    private var tvView: View? = null
 
     private val serviceConn = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
@@ -151,15 +158,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private val voicePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+    private val externalVoicePicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         if (res.resultCode == Activity.RESULT_OK) {
             val spoken = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-            if (spoken.isNotBlank()) {
-                processVoiceCommand(spoken)
-            } else {
-                hideVoiceOverlay()
-                resumeWakeWordIfEnabled()
-            }
+            if (spoken.isNotBlank()) processVoiceCommand(spoken)
+            else { hideVoiceOverlay(); resumeWakeWordIfEnabled() }
         } else {
             hideVoiceOverlay()
             resumeWakeWordIfEnabled()
@@ -214,7 +217,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Keep car cockpit screen awake — NO driving video restrictions!
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applyOrientationPreference()
 
@@ -231,7 +233,6 @@ class MainActivity : AppCompatActivity() {
         refreshWeatherAndPrayer()
         handler.post(clockTicker)
 
-        // Register wake word broadcast receiver
         val filter = IntentFilter(WakeWordService.BROADCAST_WAKE_DETECTED)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(wakeReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -241,12 +242,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (prefs.continuousListening) setWakeWordService(true)
-
-        // Handle Android Auto intent screen jump
-        intent?.getStringExtra("open_screen")?.let { jump ->
-            handleExternalJump(jump)
-        }
-
+        intent?.getStringExtra("open_screen")?.let { handleExternalJump(it) }
         if (prefs.introAnimation) showIntroSplash()
     }
 
@@ -254,21 +250,16 @@ class MainActivity : AppCompatActivity() {
         dashboardCtrl = DashboardController(
             context = this,
             onOpenScreen = { navigateTo(it) },
-            onMicClick = { triggerManualVoice() },
-            onQuickNavigate = { type ->
-                navigateTo(AppScreen.MAP)
-                mapCtrl.navigateSaved(type)
-            },
+            onMicClick = { triggerVoiceInput() },
+            onQuickNavigate = { type -> navigateTo(AppScreen.MAP); mapCtrl.navigateSaved(type) },
             getPlaybackService = { playbackService }
         )
         mapCtrl = MapController(this, locationHelper, scope)
         tvCtrl = TvController(this, scope, { playbackService }) { navigateTo(AppScreen.DASHBOARD) }
-        radioCtrl = RadioController(this, scope, { playbackService }, { navigateTo(AppScreen.DASHBOARD) }, { triggerManualVoice() })
-        mediaCtrl = MediaController(this, scope, { playbackService }, {
-            mediaFilePicker.launch(arrayOf("audio/*", "video/*"))
-        }) { navigateTo(AppScreen.DASHBOARD) }
-        ytCtrl = WebMediaController(this, false, { navigateTo(AppScreen.DASHBOARD) }, { triggerManualVoice() })
-        ymCtrl = WebMediaController(this, true, { navigateTo(AppScreen.DASHBOARD) }, { triggerManualVoice() })
+        radioCtrl = RadioController(this, scope, { playbackService }, { navigateTo(AppScreen.DASHBOARD) }, { triggerVoiceInput() })
+        mediaCtrl = MediaController(this, scope, { playbackService }, { mediaFilePicker.launch(arrayOf("audio/*", "video/*")) }) { navigateTo(AppScreen.DASHBOARD) }
+        ytCtrl = WebMediaController(this, false, { navigateTo(AppScreen.DASHBOARD) }, { triggerVoiceInput() })
+        ymCtrl = WebMediaController(this, true, { navigateTo(AppScreen.DASHBOARD) }, { triggerVoiceInput() })
         settingsCtrl = SettingsController(
             context = this,
             onThemeChanged = { applyTheme(it) },
@@ -278,8 +269,21 @@ class MainActivity : AppCompatActivity() {
             onTestGreeting = {
                 val g = gemini.personalizedGreeting()
                 showVoiceOverlay(g)
-                tts.speak(g) { runOnUiThread { hideVoiceOverlay() } }
+                tts.speak(g) {
+                    runOnUiThread {
+                        if (tts.lastTtsStatus.isNotBlank()) Toast.makeText(this, tts.lastTtsStatus, Toast.LENGTH_SHORT).show()
+                        hideVoiceOverlay()
+                    }
+                }
             },
+            onTestGeminiApi = { cb ->
+                scope.launch {
+                    val (ok, msg) = gemini.testApiKey()
+                    cb(ok, msg)
+                }
+            },
+            getInstalledTurkishVoices = { tts.getInstalledTurkishVoices() },
+            onRequestKeyCapture = { listener -> keyCaptureListener = listener },
             onSaveCurrentSpot = { type, label -> mapCtrl.saveCurrentLocation(type, label) },
             onPickLogoImage = { logoPicker.launch(arrayOf("image/*")) },
             onPickM3uFile = { m3uPicker.launch(arrayOf("*/*")) },
@@ -295,27 +299,25 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildShellUi() {
         rootFrame = FrameLayout(this).apply {
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
 
         bgView = PatternBackgroundView(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
             applyTheme(currentTheme)
         }
         rootFrame.addView(bgView)
 
         shellContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        }
+
+        // Apply Android system bar / cutout insets so < O ||| buttons NEVER overlap our dock or right edge!
+        ViewCompat.setOnApplyWindowInsetsListener(shellContainer) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
         }
 
         topBar = buildTopHeader()
@@ -343,86 +345,64 @@ class MainActivity : AppCompatActivity() {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(UiFactory.dp(this@MainActivity, 10f), UiFactory.dp(this@MainActivity, 6f), UiFactory.dp(this@MainActivity, 10f), UiFactory.dp(this@MainActivity, 6f))
+            setPadding(UiFactory.dp(this@MainActivity, 8f), UiFactory.dp(this@MainActivity, 5f), UiFactory.dp(this@MainActivity, 8f), UiFactory.dp(this@MainActivity, 5f))
             background = UiFactory.glassCardBg(this@MainActivity, currentTheme.cardBg, currentTheme.cardStroke, 0f, 0.8f)
         }
 
-        // Custom Brand Logo + Name + Signature
+        // Brand Logo + Name + Signature (tapping returns Home)
         val brandBox = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setOnClickListener { navigateTo(AppScreen.DASHBOARD) }
         }
-        val logoImg = ImageView(this).apply {
-            val sz = UiFactory.dp(this@MainActivity, 38f)
+        brandLogoImg = ImageView(this).apply {
+            val sz = UiFactory.dp(this@MainActivity, 34f)
             layoutParams = LinearLayout.LayoutParams(sz, sz)
             scaleType = ImageView.ScaleType.CENTER_CROP
         }
-        brandLogoImg = logoImg
         val brandTexts = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(UiFactory.dp(this@MainActivity, 8f), 0, UiFactory.dp(this@MainActivity, 10f), 0)
+            setPadding(UiFactory.dp(this@MainActivity, 6f), 0, UiFactory.dp(this@MainActivity, 6f), 0)
         }
-        brandTitleLabel = TextView(this).apply {
-            textSize = 15f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(currentTheme.accent)
-        }
-        brandSignLabel = TextView(this).apply {
-            textSize = 10f
-            typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
-            setTextColor(currentTheme.textSecondary)
-        }
+        brandTitleLabel = TextView(this).apply { textSize = 13.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(currentTheme.accent); maxLines = 1 }
+        brandSignLabel = TextView(this).apply { textSize = 9.5f; typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC); setTextColor(currentTheme.textSecondary); maxLines = 1 }
         brandTexts.addView(brandTitleLabel)
         brandTexts.addView(brandSignLabel)
-        brandBox.addView(logoImg)
+        brandBox.addView(brandLogoImg)
         brandBox.addView(brandTexts)
         refreshBrandHeader()
         bar.addView(brandBox)
 
-        // Horizontal linear speedometer matching Photo 3!
-        val hs = SpeedometerView(this).apply {
+        // Speedometer bar
+        headerSpeedView = SpeedometerView(this).apply {
             style = SpeedometerView.STYLE_LINEAR
             accentColor = currentTheme.accent
             secondaryColor = currentTheme.accentSecondary
-            layoutParams = LinearLayout.LayoutParams(0, UiFactory.dp(this@MainActivity, 42f), 1f).apply {
-                marginStart = UiFactory.dp(this@MainActivity, 6f)
-                marginEnd = UiFactory.dp(this@MainActivity, 8f)
+            layoutParams = LinearLayout.LayoutParams(0, UiFactory.dp(this@MainActivity, 36f), 1f).apply {
+                marginStart = UiFactory.dp(this@MainActivity, 4f)
+                marginEnd = UiFactory.dp(this@MainActivity, 6f)
             }
         }
-        headerSpeedView = hs
-        bar.addView(hs)
+        bar.addView(headerSpeedView)
 
-        // Digital Clock + Date
+        // Clock
         val clockBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.END
-            setPadding(0, 0, UiFactory.dp(this@MainActivity, 10f), 0)
+            setPadding(0, 0, UiFactory.dp(this@MainActivity, 6f), 0)
         }
-        clockLabel = TextView(this).apply {
-            text = "00:00:00"
-            textSize = 16.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(currentTheme.textPrimary)
-        }
-        dateLabel = TextView(this).apply {
-            textSize = 10f
-            setTextColor(currentTheme.textSecondary)
-        }
+        clockLabel = TextView(this).apply { text = "00:00:00"; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(currentTheme.textPrimary) }
+        dateLabel = TextView(this).apply { textSize = 9f; setTextColor(currentTheme.textSecondary) }
         clockBox.addView(clockLabel)
         clockBox.addView(dateLabel)
         bar.addView(clockBox)
 
-        // Quick Layout toggle & Settings gear
-        bar.addView(UiFactory.pillButton(this, "⇄", currentTheme) {
-            val order = listOf("auto", "side", "stacked", "dashboard", "map")
-            val next = order[(order.indexOf(prefs.layoutMode) + 1) % order.size]
-            prefs.layoutMode = next
-            rebuildLayoutSplit()
-            Toast.makeText(this, "Düzen: $next", Toast.LENGTH_SHORT).show()
-        })
-        bar.addView(space(5f))
-        bar.addView(UiFactory.pillButton(this, "⚙", currentTheme) { navigateTo(AppScreen.SETTINGS) })
+        // ALWAYS-VISIBLE Home + Mic + Settings buttons on EVERY screen!
+        bar.addView(UiFactory.roundIconBtn(this, "🏠", currentTheme, 34f) { navigateTo(AppScreen.DASHBOARD) })
+        bar.addView(space(4f))
+        bar.addView(UiFactory.roundIconBtn(this, "🎙", currentTheme, 34f, highlighted = true) { triggerVoiceInput() })
+        bar.addView(space(4f))
+        bar.addView(UiFactory.roundIconBtn(this, "⚙", currentTheme, 34f) { navigateTo(AppScreen.SETTINGS) })
         return bar
     }
 
@@ -430,25 +410,19 @@ class MainActivity : AppCompatActivity() {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(UiFactory.dp(this@MainActivity, 8f), UiFactory.dp(this@MainActivity, 6f), UiFactory.dp(this@MainActivity, 8f), UiFactory.dp(this@MainActivity, 6f))
+            setPadding(UiFactory.dp(this@MainActivity, 8f), UiFactory.dp(this@MainActivity, 5f), UiFactory.dp(this@MainActivity, 8f), UiFactory.dp(this@MainActivity, 5f))
             background = UiFactory.glassCardBg(this@MainActivity, currentTheme.cardBg, currentTheme.cardStroke, 0f, 0.8f)
         }
-        // Theme quick picker
-        bar.addView(UiFactory.roundIconBtn(this, "🎨", currentTheme, 38f) { cycleThemeQuick() })
-        bar.addView(space(5f))
-        // Prev / Play / Next
-        bar.addView(UiFactory.roundIconBtn(this, "⏮", currentTheme, 36f) { playbackService?.skipPrev() })
+        bar.addView(UiFactory.roundIconBtn(this, "🎨", currentTheme, 34f) { cycleThemeQuick() })
         bar.addView(space(4f))
-        val pBtn = UiFactory.roundIconBtn(this, "▶", currentTheme, 42f, highlighted = true) {
-            playbackService?.togglePlayPause()
-        }
-        dockPlayBtn = pBtn
-        bar.addView(pBtn)
+        bar.addView(UiFactory.roundIconBtn(this, "⏮", currentTheme, 34f) { playbackService?.skipPrev() })
         bar.addView(space(4f))
-        bar.addView(UiFactory.roundIconBtn(this, "⏭", currentTheme, 36f) { playbackService?.skipNext() })
-        bar.addView(space(8f))
+        dockPlayBtn = UiFactory.roundIconBtn(this, "▶", currentTheme, 38f, highlighted = true) { playbackService?.togglePlayPause() }
+        bar.addView(dockPlayBtn)
+        bar.addView(space(4f))
+        bar.addView(UiFactory.roundIconBtn(this, "⏭", currentTheme, 34f) { playbackService?.skipNext() })
+        bar.addView(space(6f))
 
-        // Active media label
         val mediaBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -456,44 +430,34 @@ class MainActivity : AppCompatActivity() {
                 if (playbackService?.currentIsRadio == true) navigateTo(AppScreen.RADIO) else navigateTo(AppScreen.TV)
             }
         }
-        dockTrackTitle = TextView(this).apply {
-            text = "♪ Radyom Hazır"
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(currentTheme.textPrimary)
-            maxLines = 1
-        }
-        dockTrackSub = TextView(this).apply {
-            text = "Çalmak için dokunun"
-            textSize = 10f
-            setTextColor(currentTheme.textSecondary)
-            maxLines = 1
-        }
+        dockTrackTitle = TextView(this).apply { text = "♪ Radyom Hazır"; textSize = 12f; typeface = Typeface.DEFAULT_BOLD; setTextColor(currentTheme.textPrimary); maxLines = 1 }
+        dockTrackSub = TextView(this).apply { text = "Çalmak için dokunun"; textSize = 9.5f; setTextColor(currentTheme.textSecondary); maxLines = 1 }
         mediaBox.addView(dockTrackTitle)
         mediaBox.addView(dockTrackSub)
         bar.addView(mediaBox)
 
-        // Current street pill
         dockStreetLabel = TextView(this).apply {
-            text = "📍 Mevcut Yol"
-            textSize = 11f
+            text = "📍 Yol"
+            textSize = 10.5f
             setTextColor(currentTheme.accentSecondary)
             maxLines = 1
-            setPadding(UiFactory.dp(this@MainActivity, 8f), 0, UiFactory.dp(this@MainActivity, 8f), 0)
+            setPadding(UiFactory.dp(this@MainActivity, 4f), 0, UiFactory.dp(this@MainActivity, 4f), 0)
             setOnClickListener { navigateTo(AppScreen.MAP) }
         }
         bar.addView(dockStreetLabel)
 
-        // Quick module chips
+        bar.addView(UiFactory.pillButton(this, "⇄", currentTheme) {
+            val order = listOf("auto", "side", "stacked", "dashboard", "map")
+            prefs.layoutMode = order[(order.indexOf(prefs.layoutMode) + 1) % order.size]
+            if (currentScreen == AppScreen.DASHBOARD) rebuildLayoutSplit()
+            else navigateTo(AppScreen.DASHBOARD)
+        })
+        bar.addView(space(3f))
         bar.addView(UiFactory.pillButton(this, "TV", currentTheme) { navigateTo(AppScreen.TV) })
-        bar.addView(space(4f))
+        bar.addView(space(3f))
         bar.addView(UiFactory.pillButton(this, "YT", currentTheme) { navigateTo(AppScreen.YOUTUBE) })
-        bar.addView(space(4f))
+        bar.addView(space(3f))
         bar.addView(UiFactory.pillButton(this, "YM", currentTheme) { navigateTo(AppScreen.YM) })
-        bar.addView(space(5f))
-
-        // Prominent Mic Button
-        bar.addView(UiFactory.roundIconBtn(this, "🎙", currentTheme, 42f, highlighted = true) { triggerManualVoice() })
         return bar
     }
 
@@ -502,24 +466,19 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             visibility = View.GONE
-            setPadding(UiFactory.dp(this@MainActivity, 24f), UiFactory.dp(this@MainActivity, 18f), UiFactory.dp(this@MainActivity, 24f), UiFactory.dp(this@MainActivity, 18f))
-            background = UiFactory.glassCardBg(this@MainActivity, Color.parseColor("#EC080D16"), currentTheme.accent, 24f, 2f)
-            layoutParams = FrameLayout.LayoutParams(
-                UiFactory.dp(this@MainActivity, 360f),
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER
-            )
+            setPadding(UiFactory.dp(this@MainActivity, 22f), UiFactory.dp(this@MainActivity, 16f), UiFactory.dp(this@MainActivity, 22f), UiFactory.dp(this@MainActivity, 16f))
+            background = UiFactory.glassCardBg(this@MainActivity, Color.parseColor("#F0080E18"), currentTheme.accent, 22f, 2f)
+            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(this@MainActivity, 330f), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
         }
         voiceOverlay?.addView(TextView(this).apply { text = "🎙️ ${prefs.brandName} Asistan"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(currentTheme.accent) })
         voiceStatusText = TextView(this).apply {
             text = "Sizi dinliyorum..."
-            textSize = 14f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            setPadding(0, UiFactory.dp(this@MainActivity, 8f), 0, UiFactory.dp(this@MainActivity, 8f))
+            textSize = 14f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            setPadding(0, UiFactory.dp(this@MainActivity, 8f), 0, UiFactory.dp(this@MainActivity, 10f))
         }
         voiceOverlay?.addView(voiceStatusText)
         voiceOverlay?.addView(UiFactory.pillButton(this, "Kapat", currentTheme) {
+            stopInAppRecognizer()
             tts.stop()
             hideVoiceOverlay()
             resumeWakeWordIfEnabled()
@@ -529,30 +488,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun showIntroSplash() {
         val splash = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
             setBackgroundColor(Color.parseColor("#F506080C"))
             layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
         }
-        val img = ImageView(this).apply {
-            setImageResource(R.drawable.kaptur_emblem)
-            val sz = UiFactory.dp(this@MainActivity, 130f)
-            layoutParams = LinearLayout.LayoutParams(sz, sz)
-        }
-        val title = TextView(this).apply {
-            text = prefs.brandName
-            textSize = 26f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(currentTheme.accent)
-            setPadding(0, UiFactory.dp(this@MainActivity, 12f), 0, 0)
-        }
+        splash.addView(ImageView(this).apply { setImageResource(R.drawable.kaptur_emblem); val sz = UiFactory.dp(this@MainActivity, 120f); layoutParams = LinearLayout.LayoutParams(sz, sz) })
+        splash.addView(TextView(this).apply { text = prefs.brandName; textSize = 24f; typeface = Typeface.DEFAULT_BOLD; setTextColor(currentTheme.accent); setPadding(0, UiFactory.dp(this@MainActivity, 10f), 0, 0) })
         val greet = if (prefs.userName.isNotBlank()) "Hoş geldiniz, ${prefs.userName}" else prefs.signatureText
-        val sub = TextView(this).apply { text = greet; textSize = 14f; setTextColor(currentTheme.textSecondary) }
-        splash.addView(img); splash.addView(title); splash.addView(sub)
+        splash.addView(TextView(this).apply { text = greet; textSize = 14f; setTextColor(currentTheme.textSecondary) })
         rootFrame.addView(splash)
-        splash.animate().alpha(0f).setStartDelay(1100L).setDuration(450L).withEndAction {
-            rootFrame.removeView(splash)
-        }.start()
+        splash.animate().alpha(0f).setStartDelay(950L).setDuration(400L).withEndAction { rootFrame.removeView(splash) }.start()
     }
 
     private fun navigateTo(screen: AppScreen) {
@@ -567,7 +512,7 @@ class MainActivity : AppCompatActivity() {
         bodyContainer.orientation = LinearLayout.VERTICAL
         val view = when (screen) {
             AppScreen.MAP -> mapView ?: mapCtrl.createView(currentTheme).also { mapView = it }
-            AppScreen.TV -> tvCtrl.createView(currentTheme, "TR Ulusal")
+            AppScreen.TV -> (tvView ?: tvCtrl.createView(currentTheme, "TR Ulusal").also { tvView = it }).also { tvCtrl.reattachPlayer() }
             AppScreen.IPTV -> tvCtrl.createView(currentTheme, "Tümü")
             AppScreen.RADIO -> radioCtrl.createView(currentTheme)
             AppScreen.MEDIA -> mediaCtrl.createView(currentTheme)
@@ -594,7 +539,7 @@ class MainActivity : AppCompatActivity() {
 
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val effectiveMode = when (prefs.layoutMode) {
-            "auto" -> if (isLandscape) "side" else "stacked"
+            "auto" -> if (isLandscape) "side" else "dashboard"
             else -> prefs.layoutMode
         }
 
@@ -614,14 +559,14 @@ class MainActivity : AppCompatActivity() {
                 bodyContainer.orientation = LinearLayout.VERTICAL
                 leftSplitHolder.addView(dash)
                 rightSplitHolder.addView(mp)
-                bodyContainer.addView(leftSplitHolder, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.56f))
-                bodyContainer.addView(rightSplitHolder, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.44f))
+                bodyContainer.addView(leftSplitHolder, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.60f))
+                bodyContainer.addView(rightSplitHolder, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.40f))
             }
             "map" -> {
                 bodyContainer.orientation = LinearLayout.VERTICAL
                 bodyContainer.addView(mp, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
             }
-            else -> { // dashboard only
+            else -> {
                 bodyContainer.orientation = LinearLayout.VERTICAL
                 bodyContainer.addView(dash, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
             }
@@ -634,10 +579,7 @@ class MainActivity : AppCompatActivity() {
         brandSignLabel?.text = prefs.signatureText
         val custom = prefs.customLogoUri
         if (custom.isNotBlank()) {
-            try {
-                brandLogoImg?.setImageURI(Uri.parse(custom))
-                return
-            } catch (_: Exception) {}
+            try { brandLogoImg?.setImageURI(Uri.parse(custom)); return } catch (_: Exception) {}
         }
         brandLogoImg?.setImageResource(R.drawable.kaptur_emblem)
     }
@@ -668,45 +610,122 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // Voice & Gemini AI Assistant
+    // Steering wheel / media button capture & multi-click activation
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        keyCaptureListener?.let { listener ->
+            if (keyCode != KeyEvent.KEYCODE_BACK) {
+                listener(keyCode)
+                return true
+            }
+        }
+        if (event?.repeatCount == 0 && prefs.mediaButtonTriggerClicks > 0 && keyCode == prefs.mediaButtonTriggerKeyCode) {
+            val now = System.currentTimeMillis()
+            if (now - lastHardwareTapMs > 900L) hardwareTapCount = 0
+            lastHardwareTapMs = now
+            hardwareTapCount++
+            if (hardwareTapCount >= prefs.mediaButtonTriggerClicks) {
+                hardwareTapCount = 0
+                triggerVoiceInput()
+                return true
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    // Voice & Gemini AI Assistant — uses IN-APP SpeechRecognizer by default (no Google Gemini popup!)
     private fun handleWakeWordTriggered(trailingCommand: String) {
         if (trailingCommand.isNotBlank()) {
             processVoiceCommand(trailingCommand)
         } else {
             val greet = gemini.personalizedGreeting()
             showVoiceOverlay(greet)
-            tts.speak(greet) {
-                runOnUiThread { launchSpeechRecognizerForCommand() }
-            }
+            tts.speak(greet) { runOnUiThread { startInAppListening() } }
         }
     }
 
-    private fun triggerManualVoice() {
+    private fun triggerVoiceInput() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 101)
+            return
+        }
         pauseWakeWordService()
-        showVoiceOverlay("Sizi dinliyorum...")
-        launchSpeechRecognizerForCommand()
+        tts.stop()
+        if (prefs.useExternalVoiceAssistant) {
+            // Optional: user explicitly chose phone/car's own voice assistant
+            try {
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
+                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Komutunuzu söyleyin...")
+                }
+                externalVoicePicker.launch(intent)
+            } catch (_: Exception) {
+                startInAppListening()
+            }
+        } else {
+            startInAppListening()
+        }
     }
 
-    private fun launchSpeechRecognizerForCommand() {
-        try {
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "Komutunuzu söyleyin...")
-            }
-            voicePicker.launch(intent)
-        } catch (_: Exception) {
+    private fun startInAppListening() {
+        stopInAppRecognizer()
+        showVoiceOverlay("Sizi dinliyorum...\n(Konuşun: örn. TRT 1 aç / Kral FM çal / Eve git)")
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             hideVoiceOverlay()
             Toast.makeText(this, "Cihazda ses tanıma servisi bulunamadı", Toast.LENGTH_SHORT).show()
             resumeWakeWordIfEnabled()
+            return
         }
+        try {
+            inAppRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
+                setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(params: Bundle?) { voiceStatusText?.text = "🎙️ Dinliyorum..." }
+                    override fun onBeginningOfSpeech() {}
+                    override fun onRmsChanged(rmsdB: Float) {}
+                    override fun onBufferReceived(buffer: ByteArray?) {}
+                    override fun onEndOfSpeech() { voiceStatusText?.text = "⏳ İşleniyor..." }
+                    override fun onError(error: Int) {
+                        hideVoiceOverlay()
+                        resumeWakeWordIfEnabled()
+                    }
+                    override fun onResults(results: Bundle?) {
+                        val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                        if (spoken.isNotBlank()) processVoiceCommand(spoken)
+                        else { hideVoiceOverlay(); resumeWakeWordIfEnabled() }
+                    }
+                    override fun onPartialResults(partialResults: Bundle?) {
+                        val p = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                        if (p.isNotBlank()) voiceStatusText?.text = "\"$p\""
+                    }
+                    override fun onEvent(eventType: Int, params: Bundle?) {}
+                })
+            }
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+            }
+            inAppRecognizer?.startListening(intent)
+        } catch (_: Exception) {
+            hideVoiceOverlay()
+            resumeWakeWordIfEnabled()
+        }
+    }
+
+    private fun stopInAppRecognizer() {
+        try { inAppRecognizer?.stopListening() } catch (_: Exception) {}
+        try { inAppRecognizer?.cancel() } catch (_: Exception) {}
+        try { inAppRecognizer?.destroy() } catch (_: Exception) {}
+        inAppRecognizer = null
     }
 
     private fun processVoiceCommand(spoken: String) {
         showVoiceOverlay("\"$spoken\"\nDüşünüyorum...")
         scope.launch {
             val result = gemini.processCommand(spoken)
-            showVoiceOverlay(result.reply)
+            val errSuffix = if (result.apiError.isNotBlank()) "\n(${result.apiError})" else ""
+            showVoiceOverlay("${result.reply}$errSuffix")
             tts.speak(result.reply) {
                 runOnUiThread {
                     hideVoiceOverlay()
@@ -714,26 +733,11 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             when (result.action) {
-                "youtube" -> {
-                    navigateTo(AppScreen.YOUTUBE)
-                    ytCtrl.searchAndPlay(result.query)
-                }
-                "ym" -> {
-                    navigateTo(AppScreen.YM)
-                    ymCtrl.searchAndPlay(result.query)
-                }
-                "tv" -> {
-                    navigateTo(AppScreen.TV)
-                    if (result.query.isNotBlank()) tvCtrl.playByQuery(result.query)
-                }
-                "radio" -> {
-                    navigateTo(AppScreen.RADIO)
-                    if (result.query.isNotBlank()) radioCtrl.playByQuery(result.query)
-                }
-                "navigate" -> {
-                    navigateTo(AppScreen.MAP)
-                    if (result.query.isNotBlank()) mapCtrl.navigateToQuery(result.query)
-                }
+                "youtube" -> { navigateTo(AppScreen.YOUTUBE); ytCtrl.searchAndPlay(result.query) }
+                "ym" -> { navigateTo(AppScreen.YM); ymCtrl.searchAndPlay(result.query) }
+                "tv" -> { navigateTo(AppScreen.TV); if (result.query.isNotBlank()) tvCtrl.playByQuery(result.query) }
+                "radio" -> { navigateTo(AppScreen.RADIO); if (result.query.isNotBlank()) radioCtrl.playByQuery(result.query) }
+                "navigate" -> { navigateTo(AppScreen.MAP); if (result.query.isNotBlank()) mapCtrl.navigateToQuery(result.query) }
                 "media" -> navigateTo(AppScreen.MEDIA)
                 "prayer" -> {
                     val data = app.prayerRepo.getToday(locationHelper.lastLat, locationHelper.lastLon)
@@ -755,14 +759,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showVoiceOverlay(text: String) {
-        voiceStatusText?.text = text
-        voiceOverlay?.visibility = View.VISIBLE
-    }
-
-    private fun hideVoiceOverlay() {
-        voiceOverlay?.visibility = View.GONE
-    }
+    private fun showVoiceOverlay(text: String) { voiceStatusText?.text = text; voiceOverlay?.visibility = View.VISIBLE }
+    private fun hideVoiceOverlay() { voiceOverlay?.visibility = View.GONE }
 
     private fun setWakeWordService(enabled: Boolean) {
         if (enabled && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -778,15 +776,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun pauseWakeWordService() {
-        if (prefs.continuousListening) {
-            startService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_PAUSE))
-        }
+        if (prefs.continuousListening) startService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_PAUSE))
     }
 
     private fun resumeWakeWordIfEnabled() {
-        if (prefs.continuousListening) {
-            startService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_RESUME))
-        }
+        if (prefs.continuousListening) startService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_RESUME))
     }
 
     private fun startLocationTracking() {
@@ -806,9 +800,7 @@ class MainActivity : AppCompatActivity() {
                 val (road, city) = locationHelper.reverseGeocode(lat, lon)
                 currentStreet = road
                 dockStreetLabel?.text = "📍 $road"
-                if (city.isNotBlank() && prefs.prayerUseGps) {
-                    prefs.prayerCity = city
-                }
+                if (city.isNotBlank() && prefs.prayerUseGps) prefs.prayerCity = city
             }
         }
         locationHelper.start(prefs.cachedLat, prefs.cachedLon)
@@ -816,10 +808,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshWeatherAndPrayer() {
         scope.launch {
-            val w = app.weatherRepo.fetch(locationHelper.lastLat, locationHelper.lastLon, prefs.prayerCity)
-            dashboardCtrl.updateWeather(w)
-            val p = app.prayerRepo.getToday(locationHelper.lastLat, locationHelper.lastLon)
-            dashboardCtrl.updatePrayer(p)
+            dashboardCtrl.updateWeather(app.weatherRepo.fetch(locationHelper.lastLat, locationHelper.lastLon, prefs.prayerCity))
+            dashboardCtrl.updatePrayer(app.prayerRepo.getToday(locationHelper.lastLat, locationHelper.lastLon))
         }
     }
 
@@ -828,7 +818,7 @@ class MainActivity : AppCompatActivity() {
             "RADIO" -> navigateTo(AppScreen.RADIO)
             "TV" -> navigateTo(AppScreen.TV)
             "MAP" -> navigateTo(AppScreen.MAP)
-            "VOICE" -> triggerManualVoice()
+            "VOICE" -> triggerVoiceInput()
             else -> navigateTo(AppScreen.DASHBOARD)
         }
     }
@@ -852,12 +842,8 @@ class MainActivity : AppCompatActivity() {
         } else {
             wanted.add(Manifest.permission.READ_EXTERNAL_STORAGE)
         }
-        val missing = wanted.filter {
-            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
-        }
-        if (missing.isNotEmpty()) {
-            ActivityCompat.requestPermissions(this, missing.toTypedArray(), 100)
-        }
+        val missing = wanted.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) ActivityCompat.requestPermissions(this, missing.toTypedArray(), 100)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -876,11 +862,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        stopInAppRecognizer()
         handler.removeCallbacksAndMessages(null)
         try { unregisterReceiver(wakeReceiver) } catch (_: Exception) {}
-        if (serviceBound) {
-            try { unbindService(serviceConn) } catch (_: Exception) {}
-        }
+        if (serviceBound) { try { unbindService(serviceConn) } catch (_: Exception) {} }
         locationHelper.stop()
         mapCtrl.destroy()
         ytCtrl.destroy()

@@ -57,10 +57,12 @@
     let savedMarkers = [];
 
     const TILES = {
-      dark: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-      light: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+      dark: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+      darkLabels: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+      light: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
       sat: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
     };
+    let labelLayer;
 
     function createCarIcon(bearing) {
       return L.divIcon({
@@ -82,7 +84,8 @@
         return;
       }
       map = L.map('map', { zoomControl: false, attributionControl: false }).setView([currentLat, currentLon], 15);
-      tileLayer = L.tileLayer(TILES.dark, { maxZoom: 19 }).addTo(map);
+      tileLayer = L.tileLayer(TILES.dark, { maxZoom: 19, maxNativeZoom: 16 }).addTo(map);
+      labelLayer = L.tileLayer(TILES.darkLabels, { maxZoom: 19, maxNativeZoom: 16 }).addTo(map);
       carMarker = L.marker([currentLat, currentLon], { icon: createCarIcon(0), zIndexOffset: 1000 }).addTo(map);
       map.on('dragstart', () => { followCar = false; });
       if (window.KapturMap && window.KapturMap.onMapReady) {
@@ -114,7 +117,16 @@
       document.body.classList.remove('style-dark', 'style-light', 'style-sat');
       document.body.classList.add('style-' + style);
       if (tileLayer) map.removeLayer(tileLayer);
-      tileLayer = L.tileLayer(TILES[style], { maxZoom: 19 }).addTo(map);
+      if (labelLayer) { map.removeLayer(labelLayer); labelLayer = null; }
+      if (style === 'dark') {
+        tileLayer = L.tileLayer(TILES.dark, { maxZoom: 19, maxNativeZoom: 16 }).addTo(map);
+        labelLayer = L.tileLayer(TILES.darkLabels, { maxZoom: 19, maxNativeZoom: 16 }).addTo(map);
+      } else if (style === 'sat') {
+        tileLayer = L.tileLayer(TILES.sat, { maxZoom: 19 }).addTo(map);
+        labelLayer = L.tileLayer(TILES.darkLabels, { maxZoom: 19, maxNativeZoom: 16, opacity: 0.75 }).addTo(map);
+      } else {
+        tileLayer = L.tileLayer(TILES.light, { maxZoom: 19 }).addTo(map);
+      }
     };
 
     window.set3D = function(enabled) {

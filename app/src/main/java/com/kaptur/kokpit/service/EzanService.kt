@@ -20,6 +20,32 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
+/**
+ * Authentic Turkish prayer-time makam mapping:
+ * - İmsak (Sabah) : Sabâ Makamı
+ * - Öğle          : Rast Makamı
+ * - İkindi        : Hicaz Makamı
+ * - Akşam         : Segâh Makamı
+ * - Yatsı         : Uşşak Makamı
+ */
+object EzanMakams {
+    data class MakamInfo(val prayer: String, val makamName: String, val url: String)
+
+    val ALL: List<MakamInfo> = listOf(
+        MakamInfo("İmsak", "Sabâ Makamı", "https://www.islamcan.com/audio/adhan/azan2.mp3"),
+        MakamInfo("Öğle", "Rast Makamı", "https://www.islamcan.com/audio/adhan/azan1.mp3"),
+        MakamInfo("İkindi", "Hicaz Makamı", "https://www.islamcan.com/audio/adhan/azan3.mp3"),
+        MakamInfo("Akşam", "Segâh Makamı", "https://www.islamcan.com/audio/adhan/azan6.mp3"),
+        MakamInfo("Yatsı", "Uşşak Makamı", "https://www.islamcan.com/audio/adhan/azan4.mp3")
+    )
+
+    fun forPrayer(prayerName: String): MakamInfo =
+        ALL.firstOrNull { it.prayer.equals(prayerName, ignoreCase = true) } ?: ALL.first()
+
+    fun labelFor(prayerName: String): String =
+        ALL.firstOrNull { it.prayer.equals(prayerName, ignoreCase = true) }?.makamName ?: "Doğal Makam"
+}
+
 class EzanService : Service() {
 
     private var player: MediaPlayer? = null
@@ -29,12 +55,13 @@ class EzanService : Service() {
             stopEzan()
             return START_NOT_STICKY
         }
-        val prayerName = intent?.getStringExtra(EXTRA_PRAYER) ?: "Namaz"
+        val prayerName = intent?.getStringExtra(EXTRA_PRAYER) ?: "Öğle"
         startEzan(prayerName)
         return START_NOT_STICKY
     }
 
     private fun startEzan(prayerName: String) {
+        val makam = EzanMakams.forPrayer(prayerName)
         val stopIntent = PendingIntent.getService(
             this, 2, Intent(this, EzanService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -45,8 +72,8 @@ class EzanService : Service() {
         )
         val notif = NotificationCompat.Builder(this, KapturApp.CH_EZAN)
             .setSmallIcon(R.drawable.ic_car_notification)
-            .setContentTitle("$prayerName Vakti Girdi")
-            .setContentText("Ezan okunuyor — durdurmak için dokunun")
+            .setContentTitle("$prayerName Vakti • ${makam.makamName}")
+            .setContentText("Ezan okunuyor — susturmak için dokunun")
             .setContentIntent(openIntent)
             .addAction(android.R.drawable.ic_media_pause, "Sustur", stopIntent)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -56,19 +83,21 @@ class EzanService : Service() {
 
         stopPlayerOnly()
         val prefs = KapturApp.instance.prefs
-        val customUri = prefs.customEzanUri
 
         val sources = buildList {
-            if (customUri.isNotBlank()) add(customUri)
-            // Reliable Turkish Diyanet-style adhan MP3 mirror fallback
+            val perPrayer = prefs.getCustomEzanUriFor(prayerName)
+            if (perPrayer.isNotBlank()) add(perPrayer)
+            if (prefs.customEzanUri.isNotBlank()) add(prefs.customEzanUri)
+            if (prefs.ezanMakamEnabled) {
+                add(makam.url)
+            }
             add("https://www.islamcan.com/audio/adhan/azan1.mp3")
-        }
+        }.distinct()
         playNextSource(sources, 0)
     }
 
     private fun playNextSource(sources: List<String>, index: Int) {
         if (index >= sources.size) {
-            // Final offline fallback: gentle notification sound
             try {
                 val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
                 player = MediaPlayer().apply {
@@ -116,10 +145,7 @@ class EzanService : Service() {
     }
 
     private fun stopPlayerOnly() {
-        try {
-            player?.stop()
-            player?.release()
-        } catch (_: Exception) {}
+        try { player?.stop(); player?.release() } catch (_: Exception) {}
         player = null
     }
 
@@ -173,15 +199,12 @@ object EzanAlarmScheduler {
 
 class EzanAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val prayer = intent.getStringExtra(EzanService.EXTRA_PRAYER) ?: "Namaz"
+        val prayer = intent.getStringExtra(EzanService.EXTRA_PRAYER) ?: "Öğle"
         if (KapturApp.instance.prefs.ezanEnabled && KapturApp.instance.prefs.isPrayerEzanEnabled(prayer)) {
             val svc = Intent(context, EzanService::class.java).putExtra(EzanService.EXTRA_PRAYER, prayer)
             try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.startForegroundService(svc)
-                } else {
-                    context.startService(svc)
-                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(svc)
+                else context.startService(svc)
             } catch (_: Exception) {}
         }
         EzanAlarmScheduler.scheduleNextAsync(context)

@@ -26,8 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
- * Radyom screen closely matching the attached Photo 2:
- * Left scrollable radio station list + search, center live circular spectrum analyzer, right speedometer gauge.
+ * Radyom screen with tap-to-switch Winamp spectrum visualizers (5 modes)!
  */
 class RadioController(
     private val context: Context,
@@ -46,6 +45,7 @@ class RadioController(
     private var onlyFav = false
     private var adapter: StationAdapter? = null
     private var spectrumView: SpectrumView? = null
+    private var spectrumTitle: TextView? = null
     private var speedView: SpeedometerView? = null
     private var stationLabel: TextView? = null
     private var currentTheme: ThemePalette = com.kaptur.kokpit.data.Themes.byId(prefs.themeId)
@@ -61,7 +61,6 @@ class RadioController(
             setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 6f), UiFactory.dp(context, 8f), UiFactory.dp(context, 6f))
         }
 
-        // Top row matching Photo 2 ("RADYOM", Geri, Asistan, AI RADYO, Favoriler)
         val top = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -69,31 +68,30 @@ class RadioController(
         }
         top.addView(TextView(context).apply {
             text = "RADYOM"
-            textSize = 16f
+            textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(theme.accentSecondary)
-            setPadding(0, 0, UiFactory.dp(context, 10f), 0)
+            setPadding(0, 0, UiFactory.dp(context, 8f), 0)
         })
         top.addView(UiFactory.pillButton(context, "← Geri", theme) { onBack() })
-        top.addView(space(6f))
+        top.addView(space(5f))
         top.addView(UiFactory.pillButton(context, "🎙 Asistan", theme, true) { onMicClick() })
-        top.addView(space(6f))
-        top.addView(UiFactory.pillButton(context, if (onlyFav) "★ Favoriler" else "☆ Favoriler", theme, onlyFav) {
+        top.addView(space(5f))
+        top.addView(UiFactory.pillButton(context, if (onlyFav) "★ Fav" else "☆ Fav", theme, onlyFav) {
             onlyFav = !onlyFav
             applyFilter()
         })
-        top.addView(space(6f))
         stationLabel = TextView(context).apply {
-            text = "${allStations.size} kanal aktif"
-            textSize = 12f
+            text = "${allStations.size} kanal"
+            textSize = 11.5f
             setTextColor(theme.textSecondary)
             gravity = Gravity.END
+            maxLines = 1
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         top.addView(stationLabel)
         root.addView(top)
 
-        // 3-Column body
         val body = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
@@ -135,7 +133,7 @@ class RadioController(
         left.addView(rv)
         body.addView(left)
 
-        // Center: Live Circular Spectrum Visualizer
+        // Center: Tap-to-switch Winamp Spectrum Visualizer!
         val center = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -144,23 +142,48 @@ class RadioController(
                 marginEnd = UiFactory.dp(context, 8f)
             }
             background = UiFactory.glassCardBg(context, Color.parseColor("#CC050E18"), theme.cardStroke, 16f)
-            setPadding(UiFactory.dp(context, 10f), UiFactory.dp(context, 10f), UiFactory.dp(context, 10f), UiFactory.dp(context, 10f))
+            setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 8f), UiFactory.dp(context, 8f), UiFactory.dp(context, 8f))
         }
-        center.addView(TextView(context).apply {
-            text = "✦ CANLI SPEKTRUM ANALİZÖRÜ"
+        val specTitle = TextView(context).apply {
+            text = "✦ ${SpectrumView.styleName(prefs.spectrumStyle)} • Dokun Değiştir"
             textSize = 10.5f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(theme.accentSecondary)
-        })
+            gravity = Gravity.CENTER
+        }
+        spectrumTitle = specTitle
+        center.addView(specTitle)
+
         val spec = SpectrumView(context).apply {
             primaryColor = theme.accentSecondary
             secondaryColor = theme.accent
+            visualizerStyle = prefs.spectrumStyle
             isAnimating = getPlaybackService()?.exoPlayer?.isPlaying == true
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
-            setOnClickListener { getPlaybackService()?.togglePlayPause() }
+            setOnClickListener {
+                val nextName = cycleStyle()
+                prefs.spectrumStyle = visualizerStyle
+                spectrumTitle?.text = "✦ $nextName • Dokun Değiştir"
+            }
         }
         spectrumView = spec
         center.addView(spec)
+
+        // Quick style & play bar below spectrum
+        val specBtns = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        specBtns.addView(UiFactory.pillButton(context, "⏯ Oynat/Duraklat", theme) {
+            getPlaybackService()?.togglePlayPause()
+        })
+        specBtns.addView(space(5f))
+        specBtns.addView(UiFactory.pillButton(context, "〰 Stil Değiştir", theme, true) {
+            val nextName = spec.cycleStyle()
+            prefs.spectrumStyle = spec.visualizerStyle
+            spectrumTitle?.text = "✦ $nextName • Dokun Değiştir"
+        })
+        center.addView(specBtns)
         body.addView(center)
 
         // Right: Live Speedometer Gauge
@@ -169,7 +192,7 @@ class RadioController(
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.24f)
             background = UiFactory.glassCardBg(context, theme.cardBg, theme.cardStroke, 16f)
-            setPadding(UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), UiFactory.dp(context, 6f))
+            setPadding(UiFactory.dp(context, 4f), UiFactory.dp(context, 4f), UiFactory.dp(context, 4f), UiFactory.dp(context, 4f))
         }
         val sv = SpeedometerView(context).apply {
             style = SpeedometerView.STYLE_ARC
@@ -183,7 +206,6 @@ class RadioController(
 
         root.addView(body)
 
-        // Merge TR Radyo stations from mola.m3u asynchronously
         scope.launch(Dispatchers.Main) {
             val m3u = m3uRepo.loadChannels(false)
             allStations = radioRepo.getAllStations(m3u)
@@ -249,23 +271,13 @@ class RadioController(
                 setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 8f), UiFactory.dp(context, 6f), UiFactory.dp(context, 8f))
                 layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             }
-            val idx = TextView(context).apply {
-                textSize = 11f
-                setPadding(0, 0, UiFactory.dp(context, 6f), 0)
-            }
+            val idx = TextView(context).apply { textSize = 11f; setPadding(0, 0, UiFactory.dp(context, 6f), 0) }
             val name = TextView(context).apply {
-                textSize = 12.5f
-                typeface = Typeface.DEFAULT_BOLD
-                maxLines = 1
+                textSize = 12.5f; typeface = Typeface.DEFAULT_BOLD; maxLines = 1
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
-            val fav = TextView(context).apply {
-                textSize = 15f
-                setPadding(UiFactory.dp(context, 6f), 0, UiFactory.dp(context, 2f), 0)
-            }
-            row.addView(idx)
-            row.addView(name)
-            row.addView(fav)
+            val fav = TextView(context).apply { textSize = 15f; setPadding(UiFactory.dp(context, 6f), 0, UiFactory.dp(context, 2f), 0) }
+            row.addView(idx); row.addView(name); row.addView(fav)
             return VH(row, idx, name, fav)
         }
 

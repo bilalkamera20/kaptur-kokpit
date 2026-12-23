@@ -208,6 +208,7 @@ class WakeWordService : Service() {
      * Does NOT match "ka", "kap", "kapi", "kaptan", "hey", etc.!
      */
     private fun matchesStrictWakeWord(spoken: String): Boolean {
+        KapturApp.instance.prefs.lastHeardDebug = spoken
         val normSpoken = normalize(spoken)
         if (normSpoken.isBlank()) return false
         val wakeNorm = normalize(KapturApp.instance.prefs.wakeWord)
@@ -216,11 +217,10 @@ class WakeWordService : Service() {
         val wakeTokens = wakeNorm.split(" ").filter { it.isNotBlank() }
         if (wakeTokens.isEmpty()) return false
 
-        // Build strict regex requiring every wake token with exact word boundaries
         val patternParts = wakeTokens.map { tok ->
             when (tok) {
-                "kaptur" -> "(?:kaptur|kapter|kaptör|kaptür)"
-                "togg" -> "(?:togg|tog)"
+                "kaptur", "kapter", "kaptör", "kaptür" -> "(?:kaptur|kapter|kaptör|kaptür|captur|capture|kaptr|koptur|kaptor|kaptu|kap tur)"
+                "togg", "tog" -> "(?:togg|tog|tok|toğ)"
                 else -> Regex.escape(tok)
             }
         }

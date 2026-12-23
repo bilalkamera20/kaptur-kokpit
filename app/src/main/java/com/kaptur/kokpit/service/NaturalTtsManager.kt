@@ -31,10 +31,12 @@ class NaturalTtsManager(private val context: Context, private val prefs: PrefsMa
     private val scope = CoroutineScope(Dispatchers.Main)
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(22, TimeUnit.SECONDS)
         .build()
 
     var onSpeakingChanged: ((Boolean) -> Unit)? = null
+    var lastTtsStatus: String = ""
+        private set
 
     init {
         tts = TextToSpeech(context.applicationContext) { status ->
@@ -45,35 +47,67 @@ class NaturalTtsManager(private val context: Context, private val prefs: PrefsMa
         }
     }
 
+    fun getInstalledTurkishVoices(): List<String> {
+        val engine = tts ?: return emptyList()
+        return try {
+            engine.voices
+                ?.filter { it.locale.language.equals("tr", ignoreCase = true) }
+                ?.map { it.name }
+                ?.sorted()
+                ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
     private fun applyAndroidVoice() {
         val engine = tts ?: return
-        val tr = Locale("tr", "TR")
-        engine.language = tr
+        engine.language = Locale("tr", "TR")
         val wantMale = prefs.voiceGender == "male"
         val trVoices = try {
-            engine.voices?.filter { it.locale.language.equals("tr", ignoreCase = true) } ?: emptyList()
+            engine.voices?.filter { it.locale.language.equals("tr", ignoreCase = true) }?.sortedBy { it.name } ?: emptyList()
         } catch (_: Exception) {
             emptyList()
         }
 
-        val chosen = if (wantMale) {
-            trVoices.firstOrNull { v ->
-                val n = v.name.lowercase()
-                n.contains("male") || n.contains("-trd-") || n.contains("tr-tr-x-tmd") || n.contains("ahmet") || n.contains("emel").not()
-            }
+        val manual = prefs.androidTtsVoiceName
+        val chosen = if (manual.isNotBlank()) {
+            trVoices.firstOrNull { it.name == manual }
         } else {
-            trVoices.firstOrNull { v ->
+            null
+        } ?: run {
+            // Best-effort distinct male vs female Turkish voice heuristics (Google & Samsung TTS)
+            val maleCandidates = trVoices.filter { v ->
                 val n = v.name.lowercase()
-                n.contains("female") || n.contains("-trb-") || n.contains("-trc-") || n.contains("emel") || n.contains("network")
+                n.contains("male") && !n.contains("female") ||
+                    n.contains("-trd-") || n.contains("-trc-") || n.contains("tmd") ||
+                    n.contains("ahmet") || n.contains("m00") || n.contains("s01")
             }
-        } ?: trVoices.firstOrNull()
+            val femaleCandidates = trVoices.filter { v ->
+                val n = v.name.lowercase()
+                n.contains("female") || n.contains("-trb-") || n.contains("-tra-") ||
+                    n.contains("emel") || n.contains("f00") || n.contains("s00")
+            }
+            when {
+                wantMale && maleCandidates.isNotEmpty() -> maleCandidates.first()
+                !wantMale && femaleCandidates.isNotEmpty() -> femaleCandidates.first()
+                trVoices.size >= 2 -> if (wantMale) trVoices.last() else trVoices.first()
+                else -> trVoices.firstOrNull()
+            }
+        }
 
         if (chosen != null) {
             try { engine.voice = chosen } catch (_: Exception) {}
         }
-        // Subtle natural pacing and pitch (avoid robotic extremes)
-        engine.setPitch(if (wantMale) 0.90f else 1.03f)
-        engine.setSpeechRate(0.98f)
+
+        // Unmistakable pitch/rate separation so male vs female ALWAYS sounds clearly different
+        if (wantMale) {
+            engine.setPitch(0.76f)
+            engine.setSpeechRate(0.95f)
+        } else {
+            engine.setPitch(1.16f)
+            engine.setSpeechRate(0.99f)
+        }
     }
 
     fun speak(text: String, onDone: (() -> Unit)? = null) {
@@ -83,21 +117,25 @@ class NaturalTtsManager(private val context: Context, private val prefs: PrefsMa
             return
         }
         stop()
-        val apiKey = prefs.geminiApiKey
+        val apiKey = prefs.geminiApiKey.trim()
         if (prefs.useNaturalGeminiVoice && apiKey.isNotBlank()) {
             scope.launch {
-                val ok = tryGeminiTts(clean, apiKey, onDone)
+                val (ok, err) = tryGeminiTts(clean, apiKey, onDone)
                 if (!ok) {
+                    lastTtsStatus = "Gemini Ses hatası: $err (Cihaz sesi kullanıldı)"
                     speakAndroid(clean, onDone)
+                } else {
+                    lastTtsStatus = "Gemini Doğal Ses aktif ✓ (${if (prefs.voiceGender == "male") "Erkek" else "Bayan"})"
                 }
             }
         } else {
+            lastTtsStatus = "Cihaz Türkçe TTS (${if (prefs.voiceGender == "male") "Erkek ton" else "Bayan ton"})"
             speakAndroid(clean, onDone)
         }
     }
 
-    private suspend fun tryGeminiTts(text: String, apiKey: String, onDone: (() -> Unit)?): Boolean {
-        val wavFile = withContext(Dispatchers.IO) {
+    private suspend fun tryGeminiTts(text: String, apiKey: String, onDone: (() -> Unit)?): Pair<Boolean, String> {
+        val (wavFile, err) = withContext(Dispatchers.IO) {
             try {
                 val voiceName = if (prefs.voiceGender == "male") "Charon" else "Aoede"
                 val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=$apiKey"
@@ -116,11 +154,15 @@ class NaturalTtsManager(private val context: Context, private val prefs: PrefsMa
                 }
                 val req = Request.Builder()
                     .url(url)
+                    .header("x-goog-api-key", apiKey)
                     .post(body.toString().toRequestBody("application/json".toMediaType()))
                     .build()
                 client.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) return@withContext null
-                    val root = JSONObject(resp.body?.string().orEmpty())
+                    val raw = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) {
+                        return@withContext null to "HTTP ${resp.code}"
+                    }
+                    val root = JSONObject(raw)
                     val part = root.getJSONArray("candidates")
                         .getJSONObject(0)
                         .getJSONObject("content")
@@ -136,12 +178,13 @@ class NaturalTtsManager(private val context: Context, private val prefs: PrefsMa
                     } else {
                         outFile.writeBytes(rawBytes)
                     }
-                    outFile
+                    outFile to ""
                 }
-            } catch (_: Exception) {
-                null
+            } catch (e: Exception) {
+                null to (e.message ?: "Hata")
             }
-        } ?: return false
+        }
+        if (wavFile == null) return false to err
 
         return try {
             onSpeakingChanged?.invoke(true)
@@ -165,10 +208,10 @@ class NaturalTtsManager(private val context: Context, private val prefs: PrefsMa
                 prepare()
                 start()
             }
-            true
-        } catch (_: Exception) {
+            true to ""
+        } catch (e: Exception) {
             onSpeakingChanged?.invoke(false)
-            false
+            false to (e.message ?: "Oynatma hatası")
         }
     }
 
@@ -183,7 +226,7 @@ class NaturalTtsManager(private val context: Context, private val prefs: PrefsMa
             put("WAVE".toByteArray())
             put("fmt ".toByteArray())
             putInt(16)
-            putShort(1) // PCM
+            putShort(1)
             putShort(channels.toShort())
             putInt(sampleRate)
             putInt(byteRate)

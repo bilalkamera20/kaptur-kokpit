@@ -15,14 +15,15 @@ import java.util.concurrent.TimeUnit
 data class AssistantResult(
     val reply: String,
     val action: String, // "chat", "tv", "radio", "youtube", "ym", "navigate", "prayer", "weather", "media", "stop", "screen"
-    val query: String = ""
+    val query: String = "",
+    val apiError: String = ""
 )
 
 class GeminiAssistant(private val prefs: PrefsManager) {
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(22, TimeUnit.SECONDS)
         .build()
 
     fun personalizedGreeting(): String {
@@ -34,13 +35,59 @@ class GeminiAssistant(private val prefs: PrefsManager) {
         }
     }
 
+    /**
+     * Explicit Gemini API key diagnostic test so the user sees exact HTTP status / reason.
+     */
+    suspend fun testApiKey(keyOverride: String? = null): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val apiKey = (keyOverride ?: prefs.geminiApiKey).trim()
+        if (apiKey.isBlank()) {
+            return@withContext false to "API anahtarı boş. Google AI Studio'dan 'AIza...' ile başlayan anahtar alın."
+        }
+        val models = listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash")
+        var lastErr = ""
+        for (model in models) {
+            try {
+                val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
+                val payload = JSONObject().apply {
+                    put("contents", JSONArray().put(JSONObject().apply {
+                        put("parts", JSONArray().put(JSONObject().put("text", "Sadece 'Merhaba' yaz.")))
+                    }))
+                }
+                val req = Request.Builder()
+                    .url(url)
+                    .header("x-goog-api-key", apiKey)
+                    .post(payload.toString().toRequestBody("application/json".toMediaType()))
+                    .build()
+                client.newCall(req).execute().use { resp ->
+                    val body = resp.body?.string().orEmpty()
+                    if (resp.isSuccessful) {
+                        return@withContext true to "Bağlantı Başarılı ✓ ($model)\nGemini aktif!"
+                    } else {
+                        val msg = try {
+                            JSONObject(body).optJSONObject("error")?.optString("message", body.take(180)) ?: body.take(180)
+                        } catch (_: Exception) {
+                            body.take(180)
+                        }
+                        lastErr = "HTTP ${resp.code} ($model): $msg"
+                    }
+                }
+            } catch (e: Exception) {
+                lastErr = "Bağlantı hatası ($model): ${e.message}"
+            }
+        }
+        val hint = if (apiKey.startsWith("AQ.")) {
+            "\n\nNot: Anahtarınız 'AQ.' ile başlıyor. Google AI Studio (aistudio.google.com/apikey) üzerinden alınan 'AIza...' ile başlayan Gemini API anahtarı kullanın."
+        } else ""
+        false to "$lastErr$hint"
+    }
+
     suspend fun processCommand(rawText: String): AssistantResult = withContext(Dispatchers.IO) {
         val text = rawText.trim()
         if (text.isEmpty()) {
             return@withContext AssistantResult(personalizedGreeting(), "chat")
         }
 
-        // 1. Check user-defined custom voice shortcuts first
+        // 1. User-defined voice shortcuts
         val norm = text.lowercase(Locale("tr"))
         for (sc in prefs.voiceShortcuts) {
             if (sc.trigger.isNotBlank() && norm.contains(sc.trigger.lowercase(Locale("tr")))) {
@@ -48,25 +95,28 @@ class GeminiAssistant(private val prefs: PrefsManager) {
             }
         }
 
-        // 2. If Gemini API key is configured, use Gemini for natural understanding & reply
-        val apiKey = prefs.geminiApiKey
+        // 2. Gemini API if key exists
+        val apiKey = prefs.geminiApiKey.trim()
+        var lastError = ""
         if (apiKey.isNotBlank()) {
-            val geminiResult = callGemini(text, apiKey)
-            if (geminiResult != null) return@withContext geminiResult
+            val (res, err) = callGemini(text, apiKey)
+            if (res != null) return@withContext res
+            lastError = err
         }
 
-        // 3. Fast offline Turkish intent fallback
-        parseLocalTurkish(text)
+        // 3. Local Turkish command parser fallback
+        val local = parseLocalTurkish(text)
+        local.copy(apiError = lastError)
     }
 
-    private fun callGemini(userText: String, apiKey: String): AssistantResult? {
+    private fun callGemini(userText: String, apiKey: String): Pair<AssistantResult?, String> {
         val userName = prefs.userName.ifBlank { "sürücü" }
         val brand = prefs.brandName
         val systemPrompt = """
 Sen araç içi doğal Türkçe konuşan akıllı bir kokpit asistanısın. Adın "$brand Asistan". Kullanıcının adı "$userName".
 Çok kısa, samimi, sıcak ve doğal Türkçe cevap ver (1-2 kısa cümle, robotik olma).
 Sadece aşağıdaki JSON formatında cevap ver, başka açıklama veya markdown ekleme:
-{"reply":"kısa doğal Türkçe yanıt","action":"chat|tv|radio|youtube|ym|navigate|prayer|weather|media|stop|screen","query":"arama terimi veya kanal/radyo/yer adı veya ekran adı"}
+{"reply":"kısa doğal Türkçe yanıt","action":"chat|tv|radio|youtube|ym|navigate|prayer|weather|media|stop|screen","query":"arama terimi veya kanal/radyo/yer adı"}
 Eylem kuralları:
 - YouTube müzik / YM'de şarkı veya sanatçı açma -> action="ym", query="sanatçı/şarkı"
 - YouTube'da video veya şarkı açma -> action="youtube", query="video adı"
@@ -79,7 +129,8 @@ Eylem kuralları:
 - Genel sohbet / bilgi -> action="chat", query=""
         """.trimIndent()
 
-        val models = listOf("gemini-2.5-flash", "gemini-2.0-flash")
+        val models = listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash")
+        var lastErr = ""
         for (model in models) {
             try {
                 val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
@@ -92,17 +143,22 @@ Eylem kuralları:
                         put("parts", JSONArray().put(JSONObject().put("text", userText)))
                     }))
                     put("generationConfig", JSONObject().apply {
-                        put("temperature", 0.5)
+                        put("temperature", 0.55)
                         put("responseMimeType", "application/json")
                     })
                 }
                 val req = Request.Builder()
                     .url(url)
+                    .header("x-goog-api-key", apiKey)
                     .post(payload.toString().toRequestBody("application/json".toMediaType()))
                     .build()
                 client.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) return@use
-                    val root = JSONObject(resp.body?.string().orEmpty())
+                    val rawBody = resp.body?.string().orEmpty()
+                    if (!resp.isSuccessful) {
+                        lastErr = "HTTP ${resp.code} ($model)"
+                        return@use
+                    }
+                    val root = JSONObject(rawBody)
                     val textOut = root.getJSONArray("candidates")
                         .getJSONObject(0)
                         .getJSONObject("content")
@@ -119,13 +175,13 @@ Eylem kuralları:
                         reply = parsed.optString("reply", "Tamam, hemen hallediyorum."),
                         action = parsed.optString("action", "chat"),
                         query = parsed.optString("query", "")
-                    )
+                    ) to ""
                 }
-            } catch (_: Exception) {
-                continue
+            } catch (e: Exception) {
+                lastErr = e.message ?: "Hata"
             }
         }
-        return null
+        return null to lastErr
     }
 
     private fun parseLocalTurkish(text: String): AssistantResult {
@@ -177,7 +233,7 @@ Eylem kuralları:
             return AssistantResult("Medya oynatıcıyı açıyorum.", "media")
         }
         return AssistantResult(
-            "${namePrefix}doğal sohbet için Ayarlar bölümünden Gemini API anahtarınızı girebilirsiniz. TV, Radyo, YouTube veya Harita komutu verebilirsiniz.",
+            "${namePrefix}TV, Radyo, YouTube veya Harita komutu verebilirsiniz.",
             "chat"
         )
     }

@@ -244,6 +244,41 @@ class PrefsManager(context: Context) {
         return gson.toJson(map)
     }
 
+    var spectrumStyle: Int
+        get() = prefs.getInt("spectrum_style", 0)
+        set(value) = prefs.edit().putInt("spectrum_style", value).apply()
+
+    var useExternalVoiceAssistant: Boolean
+        get() = prefs.getBoolean("use_external_voice_assistant", false)
+        set(value) = prefs.edit().putBoolean("use_external_voice_assistant", value).apply()
+
+    var androidTtsVoiceName: String
+        get() = prefs.getString("android_tts_voice_name", "") ?: ""
+        set(value) = prefs.edit().putString("android_tts_voice_name", value).apply()
+
+    // Steering wheel / car media button trigger (default: KEYCODE_MEDIA_PLAY_PAUSE = 85, 2 clicks)
+    var mediaButtonTriggerKeyCode: Int
+        get() = prefs.getInt("media_btn_keycode", 85)
+        set(value) = prefs.edit().putInt("media_btn_keycode", value).apply()
+
+    var mediaButtonTriggerClicks: Int
+        get() = prefs.getInt("media_btn_clicks", 2)
+        set(value) = prefs.edit().putInt("media_btn_clicks", value).apply()
+
+    var lastHeardDebug: String
+        get() = prefs.getString("last_heard_debug", "") ?: ""
+        set(value) = prefs.edit().putString("last_heard_debug", value).apply()
+
+    var ezanMakamEnabled: Boolean
+        get() = prefs.getBoolean("ezan_makam_enabled", true)
+        set(value) = prefs.edit().putBoolean("ezan_makam_enabled", value).apply()
+
+    fun getCustomEzanUriFor(prayer: String): String =
+        prefs.getString("custom_ezan_$prayer", "") ?: ""
+
+    fun setCustomEzanUriFor(prayer: String, uri: String) =
+        prefs.edit().putString("custom_ezan_$prayer", uri).apply()
+
     var cachedLat: Double
         get() = prefs.getFloat("cached_lat", 41.0082f).toDouble()
         set(value) = prefs.edit().putFloat("cached_lat", value.toFloat()).apply()
