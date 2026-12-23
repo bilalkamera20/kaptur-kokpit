@@ -1,0 +1,307 @@
+package com.kaptur.kokpit.ui.controllers
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.media3.ui.PlayerView
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.kaptur.kokpit.KapturApp
+import com.kaptur.kokpit.data.ChannelItem
+import com.kaptur.kokpit.data.ThemePalette
+import com.kaptur.kokpit.service.PlaybackService
+import com.kaptur.kokpit.ui.views.UiFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+class TvController(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val getPlaybackService: () -> PlaybackService?,
+    private val onBack: () -> Unit
+) {
+    private val prefs = KapturApp.instance.prefs
+    private val m3uRepo = KapturApp.instance.m3uRepo
+    private var allChannels: List<ChannelItem> = emptyList()
+    private var filtered: List<ChannelItem> = emptyList()
+    private var activeGroup = "TR Ulusal"
+    private var query = ""
+    private var isFullscreen = false
+
+    private var listContainer: LinearLayout? = null
+    private var playerView: PlayerView? = null
+    private var nowPlayingLabel: TextView? = null
+    private var groupBar: LinearLayout? = null
+    private var adapter: ChannelAdapter? = null
+    private var currentTheme: ThemePalette = com.kaptur.kokpit.data.Themes.byId(prefs.themeId)
+
+    fun createView(theme: ThemePalette, startGroup: String = "TR Ulusal"): View {
+        currentTheme = theme
+        activeGroup = startGroup
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 6f), UiFactory.dp(context, 8f), UiFactory.dp(context, 6f))
+        }
+
+        // Top toolbar
+        val top = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, UiFactory.dp(context, 6f))
+        }
+        top.addView(UiFactory.pillButton(context, "← Geri", theme) { onBack() })
+        top.addView(space(6f))
+        val search = EditText(context).apply {
+            hint = "Kanal ara... (örn: TRT 1, ATV, Spor)"
+            setHintTextColor(theme.textSecondary)
+            setTextColor(theme.textPrimary)
+            textSize = 12.5f
+            isSingleLine = true
+            setPadding(UiFactory.dp(context, 12f), UiFactory.dp(context, 6f), UiFactory.dp(context, 12f), UiFactory.dp(context, 6f))
+            background = UiFactory.glassCardBg(context, theme.cardBgAlt, theme.cardStroke, 18f)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    query = s?.toString().orEmpty()
+                    applyFilter()
+                }
+                override fun afterTextChanged(s: Editable?) {}
+            })
+        }
+        top.addView(search)
+        top.addView(space(6f))
+        top.addView(UiFactory.pillButton(context, "↻ Yenile", theme) { loadChannels(force = true) })
+        root.addView(top)
+
+        // Category pills
+        val groupScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            setPadding(0, 0, 0, UiFactory.dp(context, 6f))
+        }
+        groupBar = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        groupScroll.addView(groupBar)
+        root.addView(groupScroll)
+
+        // Content split: Left list + Right Video Player (NO driving video block!)
+        val content = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+
+        val leftWrap = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.40f)
+            background = UiFactory.glassCardBg(context, theme.cardBg, theme.cardStroke, 14f)
+            setPadding(UiFactory.dp(context, 4f), UiFactory.dp(context, 4f), UiFactory.dp(context, 4f), UiFactory.dp(context, 4f))
+        }
+        listContainer = leftWrap
+        val rv = RecyclerView(context).apply {
+            layoutManager = LinearLayoutManager(context)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT)
+        }
+        adapter = ChannelAdapter()
+        rv.adapter = adapter
+        leftWrap.addView(rv)
+        content.addView(leftWrap)
+
+        // Right video pane
+        val playerWrap = FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.60f).apply {
+                marginStart = UiFactory.dp(context, 8f)
+            }
+            background = UiFactory.glassCardBg(context, Color.BLACK, theme.cardStroke, 14f)
+        }
+        val pv = PlayerView(context).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            useController = true
+            setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+        }
+        playerView = pv
+        getPlaybackService()?.let { svc ->
+            if (!svc.currentIsRadio) pv.player = svc.exoPlayer
+        }
+        playerWrap.addView(pv)
+
+        val overlayTop = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(UiFactory.dp(context, 10f), UiFactory.dp(context, 6f), UiFactory.dp(context, 10f), UiFactory.dp(context, 6f))
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP
+            )
+            setBackgroundColor(Color.parseColor("#88000000"))
+        }
+        nowPlayingLabel = TextView(context).apply {
+            text = "Kanal seçin (Yolculukta video kilidi yok)"
+            textSize = 12.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val fsBtn = UiFactory.pillButton(context, "⛶ Tam Ekran", theme) {
+            isFullscreen = !isFullscreen
+            listContainer?.visibility = if (isFullscreen) View.GONE else View.VISIBLE
+            (playerWrap.layoutParams as LinearLayout.LayoutParams).weight = if (isFullscreen) 1f else 0.60f
+            playerWrap.requestLayout()
+        }
+        overlayTop.addView(nowPlayingLabel)
+        overlayTop.addView(fsBtn)
+        playerWrap.addView(overlayTop)
+
+        content.addView(playerWrap)
+        root.addView(content)
+
+        loadChannels(force = false)
+        return root
+    }
+
+    private fun loadChannels(force: Boolean) {
+        scope.launch(Dispatchers.Main) {
+            nowPlayingLabel?.text = "mola.m3u kanalları yükleniyor..."
+            allChannels = m3uRepo.loadChannels(forceRefresh = force).filter { !it.isRadio }
+            buildGroups()
+            applyFilter()
+            nowPlayingLabel?.text = "${allChannels.size} kanal hazır • Bir kanal seçin"
+        }
+    }
+
+    private fun buildGroups() {
+        val bar = groupBar ?: return
+        bar.removeAllViews()
+        val groups = listOf("Favoriler", "Tümü") + m3uRepo.orderedGroups(onlyTv = true).take(22)
+        if (activeGroup !in groups && groups.size > 2) activeGroup = groups[2]
+        groups.forEach { g ->
+            val pill = UiFactory.pillButton(context, g, currentTheme, highlighted = (g == activeGroup)) {
+                activeGroup = g
+                buildGroups()
+                applyFilter()
+            }
+            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            lp.marginEnd = UiFactory.dp(context, 6f)
+            bar.addView(pill, lp)
+        }
+    }
+
+    private fun applyFilter() {
+        val favs = prefs.favoriteChannels
+        val q = query.trim().lowercase()
+        filtered = allChannels.filter { ch ->
+            val groupMatch = when {
+                q.isNotEmpty() -> true
+                activeGroup == "Favoriler" -> ch.url in favs
+                activeGroup == "Tümü" -> true
+                else -> ch.group.equals(activeGroup, ignoreCase = true)
+            }
+            val qMatch = q.isEmpty() || ch.name.lowercase().contains(q) || ch.group.lowercase().contains(q)
+            groupMatch && qMatch
+        }.take(400)
+        adapter?.notifyDataSetChanged()
+    }
+
+    fun playChannel(ch: ChannelItem) {
+        val svc = getPlaybackService() ?: return
+        playerView?.player = svc.exoPlayer
+        nowPlayingLabel?.text = "📺 ${ch.name} (${ch.group})"
+        svc.playStream(ch.name, ch.url, isRadio = false, isVideo = true, list = filtered.ifEmpty { allChannels })
+        adapter?.notifyDataSetChanged()
+    }
+
+    fun playByQuery(searchQuery: String) {
+        scope.launch(Dispatchers.Main) {
+            if (allChannels.isEmpty()) {
+                allChannels = m3uRepo.loadChannels(false).filter { !it.isRadio }
+            }
+            val match = m3uRepo.findBestMatch(searchQuery, onlyRadio = false)
+            if (match != null) {
+                playChannel(match)
+            } else {
+                Toast.makeText(context, "'$searchQuery' kanalı bulunamadı", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun space(dpVal: Float) = View(context).apply {
+        layoutParams = LinearLayout.LayoutParams(UiFactory.dp(context, dpVal), 1)
+    }
+
+    private inner class ChannelAdapter : RecyclerView.Adapter<ChannelAdapter.VH>() {
+        inner class VH(val row: LinearLayout, val name: TextView, val grp: TextView, val fav: TextView) :
+            RecyclerView.ViewHolder(row)
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(UiFactory.dp(context, 10f), UiFactory.dp(context, 8f), UiFactory.dp(context, 8f), UiFactory.dp(context, 8f))
+                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+            val texts = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val name = TextView(context).apply {
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                maxLines = 1
+            }
+            val grp = TextView(context).apply {
+                textSize = 10f
+                maxLines = 1
+            }
+            texts.addView(name)
+            texts.addView(grp)
+            val fav = TextView(context).apply {
+                textSize = 16f
+                setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 2f), UiFactory.dp(context, 4f), UiFactory.dp(context, 2f))
+            }
+            row.addView(texts)
+            row.addView(fav)
+            return VH(row, name, grp, fav)
+        }
+
+        override fun getItemCount(): Int = filtered.size
+
+        override fun onBindViewHolder(holder: VH, position: Int) {
+            val ch = filtered[position]
+            val active = getPlaybackService()?.currentUrl == ch.url
+            val isFav = ch.url in prefs.favoriteChannels
+            holder.name.text = "${position + 1}. ${ch.name}"
+            holder.name.setTextColor(if (active) currentTheme.accent else currentTheme.textPrimary)
+            holder.grp.text = ch.group
+            holder.grp.setTextColor(currentTheme.textSecondary)
+            holder.fav.text = if (isFav) "★" else "☆"
+            holder.fav.setTextColor(if (isFav) currentTheme.accent else currentTheme.textSecondary)
+            holder.row.setBackgroundColor(if (active) currentTheme.accentSoft else Color.TRANSPARENT)
+
+            holder.row.setOnClickListener { playChannel(ch) }
+            holder.fav.setOnClickListener {
+                val cur = prefs.favoriteChannels.toMutableSet()
+                if (!cur.add(ch.url)) cur.remove(ch.url)
+                prefs.favoriteChannels = cur
+                notifyItemChanged(position)
+            }
+        }
+    }
+}

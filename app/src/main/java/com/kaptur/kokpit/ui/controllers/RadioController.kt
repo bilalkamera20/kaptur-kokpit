@@ -1,0 +1,297 @@
+package com.kaptur.kokpit.ui.controllers
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.kaptur.kokpit.KapturApp
+import com.kaptur.kokpit.data.ChannelItem
+import com.kaptur.kokpit.data.ThemePalette
+import com.kaptur.kokpit.service.PlaybackService
+import com.kaptur.kokpit.ui.views.SpeedometerView
+import com.kaptur.kokpit.ui.views.SpectrumView
+import com.kaptur.kokpit.ui.views.UiFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+/**
+ * Radyom screen closely matching the attached Photo 2:
+ * Left scrollable radio station list + search, center live circular spectrum analyzer, right speedometer gauge.
+ */
+class RadioController(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val getPlaybackService: () -> PlaybackService?,
+    private val onBack: () -> Unit,
+    private val onMicClick: () -> Unit
+) {
+    private val prefs = KapturApp.instance.prefs
+    private val radioRepo = KapturApp.instance.radioRepo
+    private val m3uRepo = KapturApp.instance.m3uRepo
+
+    private var allStations: List<ChannelItem> = radioRepo.builtInStations
+    private var filtered: List<ChannelItem> = allStations
+    private var searchQuery = ""
+    private var onlyFav = false
+    private var adapter: StationAdapter? = null
+    private var spectrumView: SpectrumView? = null
+    private var speedView: SpeedometerView? = null
+    private var stationLabel: TextView? = null
+    private var currentTheme: ThemePalette = com.kaptur.kokpit.data.Themes.byId(prefs.themeId)
+
+    fun createView(theme: ThemePalette): View {
+        currentTheme = theme
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 6f), UiFactory.dp(context, 8f), UiFactory.dp(context, 6f))
+        }
+
+        // Top row matching Photo 2 ("RADYOM", Geri, Asistan, AI RADYO, Favoriler)
+        val top = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, UiFactory.dp(context, 6f))
+        }
+        top.addView(TextView(context).apply {
+            text = "RADYOM"
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(theme.accentSecondary)
+            setPadding(0, 0, UiFactory.dp(context, 10f), 0)
+        })
+        top.addView(UiFactory.pillButton(context, "← Geri", theme) { onBack() })
+        top.addView(space(6f))
+        top.addView(UiFactory.pillButton(context, "🎙 Asistan", theme, true) { onMicClick() })
+        top.addView(space(6f))
+        top.addView(UiFactory.pillButton(context, if (onlyFav) "★ Favoriler" else "☆ Favoriler", theme, onlyFav) {
+            onlyFav = !onlyFav
+            applyFilter()
+        })
+        top.addView(space(6f))
+        stationLabel = TextView(context).apply {
+            text = "${allStations.size} kanal aktif"
+            textSize = 12f
+            setTextColor(theme.textSecondary)
+            gravity = Gravity.END
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        top.addView(stationLabel)
+        root.addView(top)
+
+        // 3-Column body
+        val body = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+
+        // Left: Search + Station List
+        val left = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.34f)
+            background = UiFactory.glassCardBg(context, theme.cardBg, theme.cardStroke, 14f)
+            setPadding(UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), UiFactory.dp(context, 6f))
+        }
+        val search = EditText(context).apply {
+            hint = "Radyo ara... (Örn: Kral, TRT)"
+            setHintTextColor(theme.textSecondary)
+            setTextColor(theme.textPrimary)
+            textSize = 12f
+            isSingleLine = true
+            setPadding(UiFactory.dp(context, 10f), UiFactory.dp(context, 5f), UiFactory.dp(context, 10f), UiFactory.dp(context, 5f))
+            background = UiFactory.glassCardBg(context, theme.cardBgAlt, theme.cardStroke, 16f)
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    searchQuery = s?.toString().orEmpty()
+                    applyFilter()
+                }
+                override fun afterTextChanged(s: Editable?) {}
+            })
+        }
+        left.addView(search)
+        val rv = RecyclerView(context).apply {
+            layoutManager = LinearLayoutManager(context)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+                topMargin = UiFactory.dp(context, 4f)
+            }
+        }
+        adapter = StationAdapter()
+        rv.adapter = adapter
+        left.addView(rv)
+        body.addView(left)
+
+        // Center: Live Circular Spectrum Visualizer
+        val center = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.42f).apply {
+                marginStart = UiFactory.dp(context, 8f)
+                marginEnd = UiFactory.dp(context, 8f)
+            }
+            background = UiFactory.glassCardBg(context, Color.parseColor("#CC050E18"), theme.cardStroke, 16f)
+            setPadding(UiFactory.dp(context, 10f), UiFactory.dp(context, 10f), UiFactory.dp(context, 10f), UiFactory.dp(context, 10f))
+        }
+        center.addView(TextView(context).apply {
+            text = "✦ CANLI SPEKTRUM ANALİZÖRÜ"
+            textSize = 10.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(theme.accentSecondary)
+        })
+        val spec = SpectrumView(context).apply {
+            primaryColor = theme.accentSecondary
+            secondaryColor = theme.accent
+            isAnimating = getPlaybackService()?.exoPlayer?.isPlaying == true
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+            setOnClickListener { getPlaybackService()?.togglePlayPause() }
+        }
+        spectrumView = spec
+        center.addView(spec)
+        body.addView(center)
+
+        // Right: Live Speedometer Gauge
+        val right = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.24f)
+            background = UiFactory.glassCardBg(context, theme.cardBg, theme.cardStroke, 16f)
+            setPadding(UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), UiFactory.dp(context, 6f))
+        }
+        val sv = SpeedometerView(context).apply {
+            style = SpeedometerView.STYLE_ARC
+            accentColor = theme.accent
+            secondaryColor = theme.accentSecondary
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT)
+        }
+        speedView = sv
+        right.addView(sv)
+        body.addView(right)
+
+        root.addView(body)
+
+        // Merge TR Radyo stations from mola.m3u asynchronously
+        scope.launch(Dispatchers.Main) {
+            val m3u = m3uRepo.loadChannels(false)
+            allStations = radioRepo.getAllStations(m3u)
+            applyFilter()
+        }
+
+        return root
+    }
+
+    private fun applyFilter() {
+        val favs = prefs.favoriteChannels
+        val q = searchQuery.trim().lowercase()
+        filtered = allStations.filter { st ->
+            (!onlyFav || st.url in favs) && (q.isEmpty() || st.name.lowercase().contains(q))
+        }
+        stationLabel?.text = "${filtered.size} kanal aktif"
+        adapter?.notifyDataSetChanged()
+    }
+
+    fun playStation(st: ChannelItem) {
+        val svc = getPlaybackService() ?: return
+        svc.playStream(st.name, st.url, isRadio = true, isVideo = false, list = filtered.ifEmpty { allStations })
+        spectrumView?.isAnimating = true
+        stationLabel?.text = "♪ ${st.name}"
+        adapter?.notifyDataSetChanged()
+    }
+
+    fun playByQuery(query: String) {
+        scope.launch(Dispatchers.Main) {
+            val m3u = m3uRepo.loadChannels(false)
+            val match = radioRepo.findBestMatch(query, m3u)
+            if (match != null) {
+                playStation(match)
+            } else {
+                Toast.makeText(context, "'$query' radyosu bulunamadı", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun updatePlaybackState(title: String, isPlaying: Boolean) {
+        spectrumView?.isAnimating = isPlaying
+        if (title.isNotBlank()) stationLabel?.text = if (isPlaying) "♪ $title • CANLI" else "$title • Duraklatıldı"
+        adapter?.notifyDataSetChanged()
+    }
+
+    fun updateSpeed(speedKmh: Float, compass: String) {
+        speedView?.speedKmh = speedKmh
+        speedView?.compass = compass
+    }
+
+    private fun space(dpVal: Float) = View(context).apply {
+        layoutParams = LinearLayout.LayoutParams(UiFactory.dp(context, dpVal), 1)
+    }
+
+    private inner class StationAdapter : RecyclerView.Adapter<StationAdapter.VH>() {
+        inner class VH(val row: LinearLayout, val idx: TextView, val name: TextView, val fav: TextView) :
+            RecyclerView.ViewHolder(row)
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 8f), UiFactory.dp(context, 6f), UiFactory.dp(context, 8f))
+                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+            val idx = TextView(context).apply {
+                textSize = 11f
+                setPadding(0, 0, UiFactory.dp(context, 6f), 0)
+            }
+            val name = TextView(context).apply {
+                textSize = 12.5f
+                typeface = Typeface.DEFAULT_BOLD
+                maxLines = 1
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val fav = TextView(context).apply {
+                textSize = 15f
+                setPadding(UiFactory.dp(context, 6f), 0, UiFactory.dp(context, 2f), 0)
+            }
+            row.addView(idx)
+            row.addView(name)
+            row.addView(fav)
+            return VH(row, idx, name, fav)
+        }
+
+        override fun getItemCount(): Int = filtered.size
+
+        override fun onBindViewHolder(holder: VH, position: Int) {
+            val st = filtered[position]
+            val active = getPlaybackService()?.currentUrl == st.url
+            val isFav = st.url in prefs.favoriteChannels
+            holder.idx.text = String.format("%02d", position + 1)
+            holder.idx.setTextColor(if (active) currentTheme.accentSecondary else currentTheme.textSecondary)
+            holder.name.text = st.name
+            holder.name.setTextColor(if (active) currentTheme.accentSecondary else currentTheme.textPrimary)
+            holder.fav.text = if (isFav) "★" else "☆"
+            holder.fav.setTextColor(if (isFav) currentTheme.accent else currentTheme.textSecondary)
+            holder.row.background = if (active) {
+                UiFactory.glassCardBg(context, currentTheme.accentSoft, currentTheme.accentSecondary, 14f, 1.2f)
+            } else null
+
+            holder.row.setOnClickListener { playStation(st) }
+            holder.fav.setOnClickListener {
+                val cur = prefs.favoriteChannels.toMutableSet()
+                if (!cur.add(st.url)) cur.remove(st.url)
+                prefs.favoriteChannels = cur
+                notifyItemChanged(position)
+            }
+        }
+    }
+}

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_obsidian">#080B10</color>
+    <color name="bg_surface">#121722</color>
+    <color name="accent_gold">#E2B857</color>
+    <color name="accent_cyan">#28C8F0</color>
+    <color name="text_primary">#F4F7FC</color>
+    <color name="text_secondary">#9AA6BC</color>
+</resources>

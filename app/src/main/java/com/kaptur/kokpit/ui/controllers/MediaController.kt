@@ -1,0 +1,197 @@
+package com.kaptur.kokpit.ui.controllers
+
+import android.content.ContentUris
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.provider.MediaStore
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.media3.ui.PlayerView
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.kaptur.kokpit.data.ChannelItem
+import com.kaptur.kokpit.data.MediaItemModel
+import com.kaptur.kokpit.data.ThemePalette
+import com.kaptur.kokpit.service.PlaybackService
+import com.kaptur.kokpit.ui.views.UiFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class MediaController(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val getPlaybackService: () -> PlaybackService?,
+    private val onPickFile: () -> Unit,
+    private val onBack: () -> Unit
+) {
+    private var items: List<MediaItemModel> = emptyList()
+    private var showVideoOnly = false
+    private var adapter: MediaAdapter? = null
+    private var playerView: PlayerView? = null
+    private var statusLabel: TextView? = null
+    private var currentTheme: ThemePalette = com.kaptur.kokpit.data.Themes.ALL.first()
+
+    fun createView(theme: ThemePalette): View {
+        currentTheme = theme
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 6f), UiFactory.dp(context, 8f), UiFactory.dp(context, 6f))
+        }
+
+        val top = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, UiFactory.dp(context, 6f))
+        }
+        top.addView(UiFactory.pillButton(context, "← Geri", theme) { onBack() })
+        top.addView(space(6f))
+        top.addView(UiFactory.pillButton(context, "🎵 Ses / Tümü", theme, !showVideoOnly) {
+            showVideoOnly = false
+            scanMedia()
+        })
+        top.addView(space(6f))
+        top.addView(UiFactory.pillButton(context, "🎬 Videolar", theme, showVideoOnly) {
+            showVideoOnly = true
+            scanMedia()
+        })
+        top.addView(space(6f))
+        top.addView(UiFactory.pillButton(context, "📂 Dosya Seç", theme, true) { onPickFile() })
+        statusLabel = TextView(context).apply {
+            text = "Cihaz taranıyor..."
+            textSize = 11.5f
+            setTextColor(theme.textSecondary)
+            gravity = Gravity.END
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        top.addView(statusLabel)
+        root.addView(top)
+
+        val split = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+
+        val rv = RecyclerView(context).apply {
+            layoutManager = LinearLayoutManager(context)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.42f)
+            background = UiFactory.glassCardBg(context, theme.cardBg, theme.cardStroke, 14f)
+            setPadding(UiFactory.dp(context, 4f), UiFactory.dp(context, 4f), UiFactory.dp(context, 4f), UiFactory.dp(context, 4f))
+        }
+        adapter = MediaAdapter()
+        rv.adapter = adapter
+        split.addView(rv)
+
+        val pWrap = FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.58f).apply {
+                marginStart = UiFactory.dp(context, 8f)
+            }
+            background = UiFactory.glassCardBg(context, Color.BLACK, theme.cardStroke, 14f)
+        }
+        val pv = PlayerView(context).apply {
+            useController = true
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        }
+        playerView = pv
+        pWrap.addView(pv)
+        split.addView(pWrap)
+
+        root.addView(split)
+        scanMedia()
+        return root
+    }
+
+    private fun scanMedia() {
+        scope.launch(Dispatchers.Main) {
+            val found = withContext(Dispatchers.IO) { queryLocalMedia(showVideoOnly) }
+            items = found
+            statusLabel?.text = "${found.size} dosya bulundu"
+            adapter?.notifyDataSetChanged()
+        }
+    }
+
+    fun playUri(title: String, uri: String, isVideo: Boolean) {
+        val svc = getPlaybackService() ?: return
+        playerView?.player = svc.exoPlayer
+        svc.playStream(title, uri, isRadio = !isVideo, isVideo = isVideo)
+        statusLabel?.text = "Oynatılıyor: $title"
+    }
+
+    private fun queryLocalMedia(videoOnly: Boolean): List<MediaItemModel> {
+        val result = mutableListOf<MediaItemModel>()
+        val cr = context.contentResolver
+        try {
+            if (!videoOnly) {
+                cr.query(
+                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                    arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.TITLE, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.DURATION),
+                    null, null, "${MediaStore.Audio.Media.DATE_ADDED} DESC"
+                )?.use { c ->
+                    while (c.moveToNext() && result.size < 120) {
+                        val id = c.getLong(0)
+                        val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id).toString()
+                        result.add(MediaItemModel(id.toString(), c.getString(1) ?: "Parça", c.getString(2) ?: "Yerel Müzik", uri, false, c.getLong(3)))
+                    }
+                }
+            }
+            cr.query(
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Video.Media._ID, MediaStore.Video.Media.TITLE, MediaStore.Video.Media.DURATION),
+                null, null, "${MediaStore.Video.Media.DATE_ADDED} DESC"
+            )?.use { c ->
+                while (c.moveToNext() && result.size < 180) {
+                    val id = c.getLong(0)
+                    val uri = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id).toString()
+                    result.add(MediaItemModel(id.toString(), c.getString(1) ?: "Video", "Yerel Video", uri, true, c.getLong(2)))
+                }
+            }
+        } catch (_: Exception) {}
+        return result
+    }
+
+    private fun space(dpVal: Float) = View(context).apply {
+        layoutParams = LinearLayout.LayoutParams(UiFactory.dp(context, dpVal), 1)
+    }
+
+    private inner class MediaAdapter : RecyclerView.Adapter<MediaAdapter.VH>() {
+        inner class VH(val row: LinearLayout, val title: TextView, val sub: TextView) : RecyclerView.ViewHolder(row)
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(UiFactory.dp(context, 10f), UiFactory.dp(context, 8f), UiFactory.dp(context, 10f), UiFactory.dp(context, 8f))
+                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+            val title = TextView(context).apply { textSize = 13f; typeface = Typeface.DEFAULT_BOLD; maxLines = 1 }
+            val sub = TextView(context).apply { textSize = 10.5f; maxLines = 1 }
+            row.addView(title); row.addView(sub)
+            return VH(row, title, sub)
+        }
+
+        override fun getItemCount(): Int = items.size
+
+        override fun onBindViewHolder(holder: VH, position: Int) {
+            val m = items[position]
+            holder.title.text = "${if (m.isVideo) "🎬" else "🎵"} ${m.title}"
+            holder.title.setTextColor(currentTheme.textPrimary)
+            holder.sub.text = m.artist
+            holder.sub.setTextColor(currentTheme.textSecondary)
+            holder.row.setOnClickListener {
+                val list = items.map { ChannelItem(it.id, it.title, it.uri, it.artist, isRadio = !it.isVideo) }
+                val svc = getPlaybackService() ?: return@setOnClickListener
+                playerView?.player = svc.exoPlayer
+                svc.playStream(m.title, m.uri, isRadio = !m.isVideo, isVideo = m.isVideo, list = list)
+            }
+        }
+    }
+}
