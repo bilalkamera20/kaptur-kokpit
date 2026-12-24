@@ -124,6 +124,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var settingsCtrl: SettingsController
 
     private var dashboardView: View? = null
+    private var cockpitView: View? = null
     private var mapView: View? = null
     private var tvView: View? = null
 
@@ -447,7 +448,7 @@ class MainActivity : AppCompatActivity() {
         bar.addView(dockStreetLabel)
 
         bar.addView(UiFactory.pillButton(this, "⇄", currentTheme) {
-            val order = listOf("auto", "side", "stacked", "dashboard", "map")
+            val order = listOf("auto", "cockpit", "side", "stacked", "dashboard", "map")
             prefs.layoutMode = order[(order.indexOf(prefs.layoutMode) + 1) % order.size]
             if (currentScreen == AppScreen.DASHBOARD) rebuildLayoutSplit()
             else navigateTo(AppScreen.DASHBOARD)
@@ -533,13 +534,14 @@ class MainActivity : AppCompatActivity() {
         }
         bodyContainer.removeAllViews()
         (dashboardView?.parent as? ViewGroup)?.removeView(dashboardView)
+        (cockpitView?.parent as? ViewGroup)?.removeView(cockpitView)
         (mapView?.parent as? ViewGroup)?.removeView(mapView)
         leftSplitHolder.removeAllViews()
         rightSplitHolder.removeAllViews()
 
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val effectiveMode = when (prefs.layoutMode) {
-            "auto" -> if (isLandscape) "side" else "dashboard"
+            "auto" -> if (isLandscape) "cockpit" else "dashboard"
             else -> prefs.layoutMode
         }
 
@@ -548,6 +550,15 @@ class MainActivity : AppCompatActivity() {
         dashboardCtrl.refreshLayout()
 
         when (effectiveMode) {
+            "cockpit" -> {
+                bodyContainer.orientation = LinearLayout.HORIZONTAL
+                val cockpit = dashboardCtrl.createCockpitView(currentTheme, mp)
+                cockpitView = cockpit
+                dashboardView = null
+                bodyContainer.addView(cockpit, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT
+                ))
+            }
             "side" -> {
                 bodyContainer.orientation = LinearLayout.HORIZONTAL
                 leftSplitHolder.addView(dash)
