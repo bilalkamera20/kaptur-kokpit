@@ -53,16 +53,42 @@ object UiFactory {
         textSize = 12.5f
         gravity = Gravity.CENTER
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        setTextColor(if (highlighted) Color.BLACK else theme.textPrimary)
+        val buttonFill = if (highlighted) theme.accent else theme.cardBgAlt
+        val preferredText = if (highlighted) contrastText(buttonFill) else theme.textPrimary
+        setTextColor(if (contrastRatio(buttonFill, preferredText) >= 4.5) preferredText else contrastText(buttonFill))
         setPadding(dp(ctx, 12f), dp(ctx, 7f), dp(ctx, 12f), dp(ctx, 7f))
         background = glassCardBg(
             ctx,
-            if (highlighted) theme.accent else theme.cardBgAlt,
+            buttonFill,
             if (highlighted) theme.accent else theme.cardStroke,
             20f
         )
         setOnClickListener { onClick() }
     }
+
+
+    private fun contrastText(background: Int): Int {
+        val r = Color.red(background) / 255.0
+        val g = Color.green(background) / 255.0
+        val b = Color.blue(background) / 255.0
+        val luminance = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+        return if (luminance > 0.42) Color.BLACK else Color.WHITE
+    }
+
+    private fun contrastRatio(background: Int, foreground: Int): Double {
+        fun lum(color: Int): Double {
+            val r = linear(Color.red(color) / 255.0)
+            val g = linear(Color.green(color) / 255.0)
+            val b = linear(Color.blue(color) / 255.0)
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b
+        }
+        val a = lum(background)
+        val b = lum(foreground)
+        return (maxOf(a, b) + 0.05) / (minOf(a, b) + 0.05)
+    }
+
+    private fun linear(channel: Double): Double =
+        if (channel <= 0.04045) channel / 12.92 else Math.pow((channel + 0.055) / 1.055, 2.4)
 
     fun roundIconBtn(
         ctx: Context,

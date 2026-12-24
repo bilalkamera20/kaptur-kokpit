@@ -25,6 +25,7 @@ import com.kaptur.kokpit.KapturApp
 import com.kaptur.kokpit.data.RouteInfo
 import com.kaptur.kokpit.data.SavedPlace
 import com.kaptur.kokpit.data.ThemePalette
+import com.kaptur.kokpit.ui.views.SpeedometerView
 import com.kaptur.kokpit.ui.views.UiFactory
 import com.kaptur.kokpit.util.LocationHelper
 import kotlinx.coroutines.CoroutineScope
@@ -44,6 +45,7 @@ class MapController(
 
     private var streetLabel: TextView? = null
     private var speedPill: TextView? = null
+    private var mapSpeedometer: SpeedometerView? = null
     private var tripPill: TextView? = null
     private var routeCard: LinearLayout? = null
     private var routeTitle: TextView? = null
@@ -269,6 +271,22 @@ class MapController(
         bottomWrap.addView(infoBar)
 
         root.addView(bottomWrap)
+
+        // Compact live speed gauge over the map, above the bottom controls.
+        mapSpeedometer = SpeedometerView(context).apply {
+            style = SpeedometerView.STYLE_ARC
+            accentColor = theme.accent
+            secondaryColor = theme.accentSecondary
+            speedKmh = locationHelper.speedKmh
+            background = UiFactory.glassCardBg(context, Color.parseColor("#CC0B1422"), theme.cardStroke, 50f, 1f)
+            layoutParams = FrameLayout.LayoutParams(
+                UiFactory.dp(context, 104f), UiFactory.dp(context, 104f), Gravity.END or Gravity.BOTTOM
+            ).apply {
+                marginEnd = UiFactory.dp(context, 12f)
+                bottomMargin = UiFactory.dp(context, 124f)
+            }
+        }
+        root.addView(mapSpeedometer)
         return root
     }
 
@@ -288,6 +306,7 @@ class MapController(
 
     fun updateLocation(lat: Double, lon: Double, speedKmh: Float, bearing: Float, street: String) {
         speedPill?.text = "${speedKmh.toInt()} km/s"
+        mapSpeedometer?.speedKmh = speedKmh
         streetLabel?.text = street
         tripPill?.text = String.format(
             "%.1f km • %s • Ort %d • Maks %d • %.2fG",

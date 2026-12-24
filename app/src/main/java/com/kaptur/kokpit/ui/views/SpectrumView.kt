@@ -77,6 +77,11 @@ class SpectrumView @JvmOverloads constructor(
             STYLE_WAVE -> drawWave(canvas)
             STYLE_MIRROR -> drawMirrorBars(canvas)
             STYLE_CIRCULAR_EQ -> drawCircularEq(canvas)
+            STYLE_WATERFALL -> drawWaterfall(canvas)
+            STYLE_RADIAL_PULSE -> drawRadialPulse(canvas)
+            STYLE_DUAL_WAVE -> drawDualWave(canvas)
+            STYLE_PARTICLES -> drawParticles(canvas)
+            STYLE_RETRO_SCOPE -> drawRetroScope(canvas)
             else -> drawOrb(canvas)
         }
         if (isAnimating) {
@@ -234,19 +239,120 @@ class SpectrumView @JvmOverloads constructor(
         canvas.drawCircle(cx, cy, baseR * 0.92f, ringPaint)
     }
 
+
+    private fun drawWaterfall(canvas: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        val count = 36
+        val gap = 3f
+        val bw = (w - gap * (count - 1)) / count
+        for (i in 0 until count) {
+            val amp = if (isAnimating) (0.12f + 0.82f * abs(sin(phase * 1.7 + i * 0.29) * cos(phase * 0.63 - i * 0.11))).toFloat() else 0.1f
+            val barH = h * amp
+            val x = i * (bw + gap)
+            fillPaint.shader = LinearGradient(x, h - barH, x, h, secondaryColor, primaryColor, Shader.TileMode.CLAMP)
+            canvas.drawRoundRect(x, h - barH, x + bw, h, 3f, 3f, fillPaint)
+        }
+        fillPaint.shader = null
+    }
+
+    private fun drawRadialPulse(canvas: Canvas) {
+        val cx = width / 2f; val cy = height / 2f
+        val radius = min(width, height) * 0.18f
+        for (ring in 0..4) {
+            val r = radius * (1f + ring * 0.34f) * (if (isAnimating) 1f + 0.035f * sin(phase * 2f + ring) else 1f)
+            ringPaint.color = if (ring % 2 == 0) primaryColor else secondaryColor
+            ringPaint.alpha = 190 - ring * 28
+            ringPaint.strokeWidth = 2.5f
+            canvas.drawCircle(cx, cy, r, ringPaint)
+        }
+        val bars = 64
+        barPaint.strokeWidth = (min(width, height) * 0.012f).coerceAtLeast(2f)
+        for (i in 0 until bars) {
+            val a = i * Math.PI * 2.0 / bars
+            val amp = if (isAnimating) (0.12f + 0.88f * abs(sin(phase * 2.1 + i * 0.37))).toFloat() else 0.08f
+            val r1 = radius * 0.72f
+            val r2 = r1 + radius * 0.62f * amp
+            barPaint.color = if (i % 4 == 0) secondaryColor else primaryColor
+            canvas.drawLine(cx + (r1 * cos(a)).toFloat(), cy + (r1 * sin(a)).toFloat(), cx + (r2 * cos(a)).toFloat(), cy + (r2 * sin(a)).toFloat(), barPaint)
+        }
+    }
+
+    private fun drawDualWave(canvas: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        for (layer in 0..1) {
+            val path = Path()
+            val center = h * if (layer == 0) 0.34f else 0.66f
+            for (i in 0..100) {
+                val x = w * i / 100f
+                val env = sin(i / 100.0 * Math.PI).toFloat()
+                val amp = h * 0.22f * env
+                val wave = sin(i / 100.0 * Math.PI * 2 * 4.2 + phase * (if (layer == 0) 1.8 else -1.4) + layer).toFloat()
+                val y = center + wave * amp * if (isAnimating) 1f else 0.12f
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            wavePaint.color = if (layer == 0) primaryColor else secondaryColor
+            wavePaint.alpha = 230
+            wavePaint.strokeWidth = 4f
+            canvas.drawPath(path, wavePaint)
+        }
+    }
+
+    private fun drawParticles(canvas: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        stars.forEachIndexed { i, (sx, sy, sr) ->
+            val drift = if (isAnimating) sin(phase + i * 0.7f) * 0.08f else 0f
+            val x = ((sx + drift + 1f) % 1f) * w
+            val yOffset = if (isAnimating) cos(phase * 0.7f + i) * 0.05f else 0f
+            val y = (((sy + yOffset + 1f) % 1f) * h)
+            dotPaint.color = if (i % 3 == 0) secondaryColor else primaryColor
+            dotPaint.alpha = if (isAnimating) 210 else 110
+            canvas.drawCircle(x, y, sr * (if (isAnimating) 1f + abs(sin(phase + i)) else 0.7f), dotPaint)
+        }
+    }
+
+    private fun drawRetroScope(canvas: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        val path = Path()
+        val mid = h / 2f
+        for (i in 0..120) {
+            val x = w * i / 120f
+            val t = i / 120.0 * Math.PI * 2
+            val envelope = 0.25 + 0.75 * abs(sin(t * 0.5 + phase * 0.2))
+            val y = mid + (sin(t * 8 + phase * 2.2) * envelope * h * 0.38 * if (isAnimating) 1.0 else 0.08).toFloat()
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        wavePaint.color = Color.parseColor("#7CFF9B")
+        wavePaint.strokeWidth = 3f
+        wavePaint.alpha = 240
+        canvas.drawPath(path, wavePaint)
+        ringPaint.color = Color.parseColor("#447CFF9B")
+        ringPaint.strokeWidth = 1f
+        canvas.drawRect(0f, 0f, w, h, ringPaint)
+    }
+
     companion object {
         const val STYLE_ORB = 0
         const val STYLE_WINAMP_BARS = 1
         const val STYLE_WAVE = 2
         const val STYLE_MIRROR = 3
         const val STYLE_CIRCULAR_EQ = 4
-        const val STYLE_COUNT = 5
+        const val STYLE_WATERFALL = 5
+        const val STYLE_RADIAL_PULSE = 6
+        const val STYLE_DUAL_WAVE = 7
+        const val STYLE_PARTICLES = 8
+        const val STYLE_RETRO_SCOPE = 9
+        const val STYLE_COUNT = 10
 
         fun styleName(style: Int): String = when (style) {
             STYLE_WINAMP_BARS -> "Winamp Klasik Bar"
             STYLE_WAVE -> "Winamp Dalga"
             STYLE_MIRROR -> "Ayna Spektrum"
             STYLE_CIRCULAR_EQ -> "Daire Ekolayzer"
+            STYLE_WATERFALL -> "Neon Şelale"
+            STYLE_RADIAL_PULSE -> "Radyal Nabız"
+            STYLE_DUAL_WAVE -> "Çift Dalga"
+            STYLE_PARTICLES -> "Parçacık Alanı"
+            STYLE_RETRO_SCOPE -> "Retro Osiloskop"
             else -> "Küresel Orb"
         }
     }

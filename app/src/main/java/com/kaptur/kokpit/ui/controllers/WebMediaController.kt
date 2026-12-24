@@ -34,8 +34,12 @@ class WebMediaController(
 ) {
     private val prefs = KapturApp.instance.prefs
     private var webView: WebView? = null
+    private var rootView: View? = null
     private var pendingAutoPlay = false
     private var titleLabel: TextView? = null
+    private var qualityButton: TextView? = null
+    private val qualityLevels = listOf("Otomatik", "1080p", "720p", "480p", "360p")
+    private var qualityIndex = 0
     private var currentTheme: ThemePalette = com.kaptur.kokpit.data.Themes.byId(prefs.themeId)
 
     private val homeUrl: String
@@ -44,6 +48,7 @@ class WebMediaController(
     @SuppressLint("SetJavaScriptEnabled")
     fun createView(theme: ThemePalette): View {
         currentTheme = theme
+        rootView?.let { return it }
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = ViewGroup.LayoutParams(
@@ -72,6 +77,13 @@ class WebMediaController(
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         top.addView(titleLabel)
+        qualityButton = UiFactory.pillButton(context, "⚙ Kalite: Otomatik", theme) {
+            qualityIndex = (qualityIndex + 1) % qualityLevels.size
+            val quality = qualityLevels[qualityIndex]
+            qualityButton?.text = "⚙ Kalite: $quality"
+            applyPlaybackQuality(quality)
+        }
+        top.addView(qualityButton)
         top.addView(UiFactory.pillButton(context, "👤 Giriş", theme) {
             webView?.loadUrl("https://accounts.google.com/ServiceLogin?continue=" + Uri.encode(homeUrl))
         })
@@ -127,6 +139,7 @@ class WebMediaController(
         wv.loadUrl(homeUrl)
         frame.addView(wv)
         root.addView(frame)
+        rootView = root
         return root
     }
 
@@ -156,19 +169,66 @@ class WebMediaController(
     }
 
     private fun injectAutoPlayFirstResult(wv: WebView?) {
+        // YouTube renders search results asynchronously. A single delayed query often
+        // runs before Polymer has attached the result rows, so retry briefly until a
+        // real result is available. Do not click navigation, channel, or playlist links.
         val js = if (isMusicMode) {
             """
-            setTimeout(function() {
-              var playBtn = document.querySelector('ytmusic-responsive-list-item-renderer .title a, ytmusic-card-shelf-renderer .title a, ytmusic-play-button-renderer');
-              if (playBtn) { playBtn.click(); }
-            }, 1400);
+            (function() {
+              if (window._kapturAutoPlayObserver) {
+                clearInterval(window._kapturAutoPlayObserver);
+              }
+              var attempts = 0;
+              window._kapturAutoPlayObserver = setInterval(function() {
+                attempts++;
+                var row = document.querySelector(
+                  'ytmusic-shelf-renderer ytmusic-responsive-list-item-renderer,' +
+                  'ytmusic-section-list-renderer ytmusic-responsive-list-item-renderer,' +
+                  'ytmusic-grid-renderer ytmusic-two-row-item-renderer,' +
+                  'ytmusic-responsive-list-item-renderer,' +
+                  'ytmusic-two-row-item-renderer'
+                );
+                var target = row && (
+                  row.querySelector('ytmusic-play-button-renderer button') ||
+                  row.querySelector('a[href*="watch?v="]') ||
+                  row.querySelector('a[href*="browse/"]') ||
+                  row.querySelector('.title a') ||
+                  row.querySelector('a')
+                );
+                if (target) {
+                  clearInterval(window._kapturAutoPlayObserver);
+                  target.click();
+                } else if (attempts >= 30) {
+                  clearInterval(window._kapturAutoPlayObserver);
+                }
+              }, 500);
+            })();
             """.trimIndent()
         } else {
             """
-            setTimeout(function() {
-              var vid = document.querySelector('ytm-video-with-context-renderer a.media-item-thumbnail-container, ytd-video-renderer a#thumbnail, a[href^="/watch?v="]');
-              if (vid) { vid.click(); }
-            }, 1400);
+            (function() {
+              if (window._kapturAutoPlayObserver) {
+                clearInterval(window._kapturAutoPlayObserver);
+              }
+              var attempts = 0;
+              window._kapturAutoPlayObserver = setInterval(function() {
+                attempts++;
+                var target = document.querySelector(
+                  'ytm-video-with-context-renderer a.media-item-thumbnail-container,' +
+                  'ytm-video-with-context-renderer a[href*="/watch"],' +
+                  'ytm-rich-item-renderer a[href*="/watch"],' +
+                  'ytm-compact-video-renderer a[href*="/watch"],' +
+                  'ytd-video-renderer a#thumbnail[href*="/watch"],' +
+                  'a.media-item-thumbnail-container[href*="/watch"]'
+                );
+                if (target) {
+                  clearInterval(window._kapturAutoPlayObserver);
+                  target.click();
+                } else if (attempts >= 30) {
+                  clearInterval(window._kapturAutoPlayObserver);
+                }
+              }, 500);
+            })();
             """.trimIndent()
         }
         wv?.evaluateJavascript(js, null)
@@ -187,6 +247,38 @@ class WebMediaController(
         wv?.evaluateJavascript(js, null)
     }
 
+
+    private fun applyPlaybackQuality(quality: String) {
+        val wv = webView ?: return
+        val js = """
+        (function() {
+          var wanted = '${quality}';
+          var gear = document.querySelector('.ytp-settings-button, button[aria-label*="Settings"], button[aria-label*="Ayarlar"]');
+          if (!gear) return 'player-settings-not-found';
+          gear.click();
+          setTimeout(function() {
+            var items = Array.from(document.querySelectorAll('.ytp-menuitem, [role="menuitem"]'));
+            var qualityItem = items.find(function(el) {
+              var t = (el.innerText || el.getAttribute('aria-label') || '').toLowerCase();
+              return t.includes('quality') || t.includes('kalite');
+            });
+            if (!qualityItem) return;
+            qualityItem.click();
+            setTimeout(function() {
+              var options = Array.from(document.querySelectorAll('.ytp-menuitem, [role="menuitem"]'));
+              var selected = options.find(function(el) {
+                var t = (el.innerText || el.getAttribute('aria-label') || '').toLowerCase();
+                return wanted === 'Otomatik' ? (t.includes('auto') || t.includes('otomatik')) : t.includes(wanted.toLowerCase());
+              });
+              if (selected) selected.click();
+            }, 250);
+          }, 250);
+          return 'quality-menu-opened';
+        })();
+        """.trimIndent()
+        wv.evaluateJavascript(js, null)
+    }
+
     fun canGoBack(): Boolean = webView?.canGoBack() == true
     fun goBack() { webView?.goBack() }
 
@@ -198,5 +290,6 @@ class WebMediaController(
         CookieManager.getInstance().flush()
         webView?.destroy()
         webView = null
+        rootView = null
     }
 }
