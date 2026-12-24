@@ -267,6 +267,9 @@ class MainActivity : AppCompatActivity() {
         mediaCtrl = MediaController(this, scope, { playbackService }, { mediaFilePicker.launch(arrayOf("audio/*", "video/*")) }) { navigateTo(AppScreen.DASHBOARD) }
         ytCtrl = WebMediaController(this, false, { navigateTo(AppScreen.DASHBOARD) }, { triggerVoiceInput() })
         ymCtrl = WebMediaController(this, true, { navigateTo(AppScreen.DASHBOARD) }, { triggerVoiceInput() })
+        dashboardCtrl.setWebMediaViewProvider { musicMode ->
+            if (musicMode) ymCtrl.createView(currentTheme) else ytCtrl.createView(currentTheme)
+        }
         settingsCtrl = SettingsController(
             context = this,
             onThemeChanged = { applyTheme(it) },
