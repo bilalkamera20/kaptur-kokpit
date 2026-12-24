@@ -46,6 +46,11 @@ class PlaybackService : MediaBrowserServiceCompat() {
     lateinit var exoPlayer: ExoPlayer
         private set
     private lateinit var mediaSession: MediaSessionCompat
+    private var vlcFallback: VlcRadioFallback? = null
+    private var vlcFallbackActive = false
+
+    private val isPlaybackPlaying: Boolean
+        get() = if (vlcFallbackActive) vlcFallback?.isPlaying == true else exoPlayer.isPlaying
 
     var currentTitle: String = "Kaptur Kokpit"
         private set
@@ -101,6 +106,28 @@ class PlaybackService : MediaBrowserServiceCompat() {
             .setHandleAudioBecomingNoisy(true)
             .build()
 
+        vlcFallback = VlcRadioFallback(
+            this,
+            onPlayingChanged = { playing ->
+                if (vlcFallbackActive) {
+                    currentSubtitle = if (playing) "Canlı Radyo • VLC" else "Duraklatıldı • VLC"
+                    updateMediaSessionState()
+                    updateNotification()
+                    onStateChanged?.invoke(currentTitle, currentSubtitle, playing, false)
+                }
+            },
+            onError = {
+                if (vlcFallbackActive) {
+                    vlcFallbackActive = false
+                    currentSubtitle = "Yayın hatası"
+                    updateMediaSessionState()
+                    updateNotification()
+                    onError?.invoke("$currentTitle VLC ile de açılamadı")
+                    onStateChanged?.invoke(currentTitle, currentSubtitle, false, false)
+                }
+            }
+        )
+
         exoPlayer.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 updateMediaSessionState()
@@ -123,10 +150,19 @@ class PlaybackService : MediaBrowserServiceCompat() {
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                currentSubtitle = "Yayın hatası"
-                updateMediaSessionState()
-                onError?.invoke("$currentTitle açılamadı: ${error.errorCodeName}")
-                onStateChanged?.invoke(currentTitle, currentSubtitle, false, currentIsVideo)
+                if (currentIsRadio && currentUrl.isNotBlank() && !vlcFallbackActive) {
+                    // Retry unsupported radio codecs with VLC; TV/video stays on ExoPlayer.
+                    vlcFallbackActive = true
+                    currentSubtitle = "VLC motoru deneniyor..."
+                    updateMediaSessionState()
+                    onStateChanged?.invoke(currentTitle, currentSubtitle, true, false)
+                    vlcFallback?.play(currentUrl)
+                } else {
+                    currentSubtitle = "Yayın hatası"
+                    updateMediaSessionState()
+                    onError?.invoke("$currentTitle açılamadı: ${error.errorCodeName}")
+                    onStateChanged?.invoke(currentTitle, currentSubtitle, false, currentIsVideo)
+                }
             }
         })
 
@@ -157,6 +193,10 @@ class PlaybackService : MediaBrowserServiceCompat() {
                 }
 
                 override fun onPlay() {
+                    if (vlcFallbackActive) {
+                        vlcFallback?.resume()
+                        return
+                    }
                     if (exoPlayer.playbackState == Player.STATE_IDLE && currentUrl.isNotBlank()) {
                         playStream(currentTitle, currentUrl, currentIsRadio, !currentIsRadio)
                     } else {
@@ -164,8 +204,13 @@ class PlaybackService : MediaBrowserServiceCompat() {
                     }
                 }
 
-                override fun onPause() { exoPlayer.pause() }
-                override fun onStop() { exoPlayer.stop() }
+                override fun onPause() {
+                    if (vlcFallbackActive) vlcFallback?.pause() else exoPlayer.pause()
+                }
+                override fun onStop() {
+                    stopVlcFallback()
+                    exoPlayer.stop()
+                }
                 override fun onSkipToNext() { skipNext() }
                 override fun onSkipToPrevious() { skipPrev() }
 
@@ -210,6 +255,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
     }
 
     fun playStream(title: String, url: String, isRadio: Boolean, isVideo: Boolean, list: List<ChannelItem>? = null) {
+        stopVlcFallback()
         currentTitle = title
         currentUrl = url
         currentIsRadio = isRadio
@@ -242,6 +288,10 @@ class PlaybackService : MediaBrowserServiceCompat() {
     }
 
     fun togglePlayPause() {
+        if (vlcFallbackActive) {
+            vlcFallback?.toggle()
+            return
+        }
         if (exoPlayer.isPlaying) {
             exoPlayer.pause()
         } else if (currentUrl.isNotBlank()) {
@@ -257,6 +307,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
     }
 
     fun skipNext() {
+        stopVlcFallback()
         if (playlist.isEmpty()) {
             val radios = KapturApp.instance.radioRepo.builtInStations
             playlist = radios
@@ -269,10 +320,19 @@ class PlaybackService : MediaBrowserServiceCompat() {
     }
 
     fun skipPrev() {
+        stopVlcFallback()
         if (playlist.isEmpty()) return
         currentIndex = if (currentIndex <= 0) playlist.size - 1 else currentIndex - 1
         val ch = playlist[currentIndex]
         playStream(ch.name, ch.url, ch.isRadio, !ch.isRadio)
+    }
+
+
+    private fun stopVlcFallback() {
+        if (vlcFallbackActive) {
+            vlcFallback?.stop()
+            vlcFallbackActive = false
+        }
     }
 
     private fun updateMetadata() {
@@ -286,9 +346,9 @@ class PlaybackService : MediaBrowserServiceCompat() {
 
     private fun updateMediaSessionState() {
         val state = when {
-            exoPlayer.isPlaying -> PlaybackStateCompat.STATE_PLAYING
-            exoPlayer.playbackState == Player.STATE_BUFFERING -> PlaybackStateCompat.STATE_BUFFERING
-            exoPlayer.playbackState == Player.STATE_READY -> PlaybackStateCompat.STATE_PAUSED
+            isPlaybackPlaying -> PlaybackStateCompat.STATE_PLAYING
+            !vlcFallbackActive && exoPlayer.playbackState == Player.STATE_BUFFERING -> PlaybackStateCompat.STATE_BUFFERING
+            vlcFallbackActive || exoPlayer.playbackState == Player.STATE_READY -> PlaybackStateCompat.STATE_PAUSED
             else -> PlaybackStateCompat.STATE_STOPPED
         }
         val actions = PlaybackStateCompat.ACTION_PLAY or
@@ -316,7 +376,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
             .setContentTitle(currentTitle)
             .setContentText(currentSubtitle)
             .setContentIntent(pi)
-            .setOngoing(exoPlayer.isPlaying)
+            .setOngoing(isPlaybackPlaying)
             .setSilent(true)
             .setStyle(androidx.media.app.NotificationCompat.MediaStyle().setMediaSession(mediaSession.sessionToken))
             .build()
@@ -402,6 +462,9 @@ class PlaybackService : MediaBrowserServiceCompat() {
 
     override fun onDestroy() {
         scope.cancel()
+        stopVlcFallback()
+        vlcFallback?.release()
+        vlcFallback = null
         exoPlayer.release()
         mediaSession.release()
         super.onDestroy()
