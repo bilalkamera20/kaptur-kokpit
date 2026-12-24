@@ -1,6 +1,7 @@
 package com.kaptur.kokpit.service
 
 import android.content.Intent
+import android.util.Log
 import androidx.car.app.CarAppService
 import androidx.car.app.CarContext
 import androidx.car.app.Screen
@@ -32,7 +33,8 @@ class KapturMainCarScreen(carContext: CarContext) : Screen(carContext) {
         // the complete Android Auto surface. Keep a minimal, valid fallback screen.
         return try {
             buildMainTemplate()
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            Log.e("KapturCarApp", "Android Auto template failed", error)
             ListTemplate.Builder()
                 .setTitle("Kaptur Kokpit")
                 .setHeaderAction(Action.APP_ICON)
@@ -113,6 +115,11 @@ class KapturMainCarScreen(carContext: CarContext) : Screen(carContext) {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             putExtra("open_screen", screen)
         }
-        carContext.startActivity(intent)
+        try {
+            carContext.startActivity(intent)
+        } catch (error: Exception) {
+            Log.e("KapturCarApp", "Unable to open phone screen: $screen", error)
+            invalidate()
+        }
     }
 }
