@@ -303,15 +303,21 @@ class DashboardController(
             "media" -> buildHeroAction(content, "🎬 Yerel Medya & Klipler", "Cihazınızdaki müzik ve videoları reklamsız oynatın", "Medyayı Aç") { onOpenScreen(AppScreen.MEDIA) }
             "youtube" -> {
                 val embedded = webMediaViewProvider?.invoke(false)
-                if (embedded != null) content.addView(embedded, FrameLayout.LayoutParams(
+                if (embedded != null) {
+                    (embedded.parent as? ViewGroup)?.removeView(embedded)
+                    content.addView(embedded, FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-                )) else buildHeroAction(content, "▶️ YouTube", "Kendi Google üyeliğinizle giriş yapıp izleyin", "YouTube'u Aç") { onOpenScreen(AppScreen.YOUTUBE) }
+                    ))
+                } else buildHeroAction(content, "▶️ YouTube", "Kendi Google üyeliğinizle giriş yapıp izleyin", "YouTube'u Aç") { onOpenScreen(AppScreen.YOUTUBE) }
             }
             "ym" -> {
                 val embedded = webMediaViewProvider?.invoke(true)
-                if (embedded != null) content.addView(embedded, FrameLayout.LayoutParams(
+                if (embedded != null) {
+                    (embedded.parent as? ViewGroup)?.removeView(embedded)
+                    content.addView(embedded, FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-                )) else buildHeroAction(content, "🎵 YouTube Müzik (YM)", "Kendi listeleriniz ve Premium hesabınızla müzik dinleyin", "YM'yi Aç") { onOpenScreen(AppScreen.YM) }
+                    ))
+                } else buildHeroAction(content, "🎵 YouTube Müzik (YM)", "Kendi listeleriniz ve Premium hesabınızla müzik dinleyin", "YM'yi Aç") { onOpenScreen(AppScreen.YM) }
             }
         }
     }
