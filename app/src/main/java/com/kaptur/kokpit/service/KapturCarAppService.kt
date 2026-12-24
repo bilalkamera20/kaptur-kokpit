@@ -28,6 +28,29 @@ class KapturCarAppService : CarAppService() {
 
 class KapturMainCarScreen(carContext: CarContext) : Screen(carContext) {
     override fun onGetTemplate(): Template {
+        // A bad preference value or an unavailable app singleton must not take down
+        // the complete Android Auto surface. Keep a minimal, valid fallback screen.
+        return try {
+            buildMainTemplate()
+        } catch (_: Exception) {
+            ListTemplate.Builder()
+                .setTitle("Kaptur Kokpit")
+                .setHeaderAction(Action.APP_ICON)
+                .setSingleList(
+                    ItemList.Builder()
+                        .addItem(
+                            Row.Builder()
+                                .setTitle("Kokpit şu anda açılamadı")
+                                .addText("Telefondan uygulamayı açıp tekrar deneyin.")
+                                .build()
+                        )
+                        .build()
+                )
+                .build()
+        }
+    }
+
+    private fun buildMainTemplate(): Template {
         val prefs = KapturApp.instance.prefs
         val list = ItemList.Builder()
 
