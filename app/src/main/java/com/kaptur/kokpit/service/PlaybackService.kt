@@ -132,10 +132,18 @@ class PlaybackService : MediaBrowserServiceCompat() {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 updateMediaSessionState()
                 updateNotification()
-                onStateChanged?.invoke(currentTitle, currentSubtitle, isPlaying, currentIsVideo)
+                if (!vlcFallbackActive) {
+                    onStateChanged?.invoke(currentTitle, currentSubtitle, isPlaying, currentIsVideo)
+                }
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
+                if (vlcFallbackActive) {
+                    updateMediaSessionState()
+                    updateNotification()
+                    onStateChanged?.invoke(currentTitle, currentSubtitle, isPlaybackPlaying, false)
+                    return
+                }
                 val sub = when (playbackState) {
                     Player.STATE_BUFFERING -> "Bağlanıyor..."
                     Player.STATE_READY -> if (exoPlayer.isPlaying) {
@@ -380,7 +388,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
             .setSilent(true)
             .setStyle(androidx.media.app.NotificationCompat.MediaStyle().setMediaSession(mediaSession.sessionToken))
             .build()
-        if (exoPlayer.isPlaying) {
+        if (isPlaybackPlaying) {
             try { startForeground(NOTIF_ID, notif) } catch (_: Exception) {}
         } else {
             try { stopForeground(STOP_FOREGROUND_DETACH) } catch (_: Exception) {}
