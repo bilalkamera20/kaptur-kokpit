@@ -36,6 +36,9 @@ class WebMediaController(
     private var webView: WebView? = null
     private var pendingAutoPlay = false
     private var titleLabel: TextView? = null
+    private var qualityButton: TextView? = null
+    private val qualityLevels = listOf("Otomatik", "1080p", "720p", "480p", "360p")
+    private var qualityIndex = 0
     private var currentTheme: ThemePalette = com.kaptur.kokpit.data.Themes.byId(prefs.themeId)
 
     private val homeUrl: String
@@ -72,6 +75,13 @@ class WebMediaController(
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         top.addView(titleLabel)
+        qualityButton = UiFactory.pillButton(context, "⚙ Kalite: Otomatik", theme) {
+            qualityIndex = (qualityIndex + 1) % qualityLevels.size
+            val quality = qualityLevels[qualityIndex]
+            qualityButton?.text = "⚙ Kalite: $quality"
+            applyPlaybackQuality(quality)
+        }
+        top.addView(qualityButton)
         top.addView(UiFactory.pillButton(context, "👤 Giriş", theme) {
             webView?.loadUrl("https://accounts.google.com/ServiceLogin?continue=" + Uri.encode(homeUrl))
         })
@@ -171,12 +181,16 @@ class WebMediaController(
                 var row = document.querySelector(
                   'ytmusic-shelf-renderer ytmusic-responsive-list-item-renderer,' +
                   'ytmusic-section-list-renderer ytmusic-responsive-list-item-renderer,' +
-                  'ytmusic-grid-renderer ytmusic-two-row-item-renderer'
+                  'ytmusic-grid-renderer ytmusic-two-row-item-renderer,' +
+                  'ytmusic-responsive-list-item-renderer,' +
+                  'ytmusic-two-row-item-renderer'
                 );
                 var target = row && (
                   row.querySelector('ytmusic-play-button-renderer button') ||
                   row.querySelector('a[href*="watch?v="]') ||
-                  row.querySelector('.title a')
+                  row.querySelector('a[href*="browse/"]') ||
+                  row.querySelector('.title a') ||
+                  row.querySelector('a')
                 );
                 if (target) {
                   clearInterval(window._kapturAutoPlayObserver);
@@ -199,6 +213,8 @@ class WebMediaController(
                 var target = document.querySelector(
                   'ytm-video-with-context-renderer a.media-item-thumbnail-container,' +
                   'ytm-video-with-context-renderer a[href*="/watch"],' +
+                  'ytm-rich-item-renderer a[href*="/watch"],' +
+                  'ytm-compact-video-renderer a[href*="/watch"],' +
                   'ytd-video-renderer a#thumbnail[href*="/watch"],' +
                   'a.media-item-thumbnail-container[href*="/watch"]'
                 );
@@ -226,6 +242,38 @@ class WebMediaController(
         }
         """.trimIndent()
         wv?.evaluateJavascript(js, null)
+    }
+
+
+    private fun applyPlaybackQuality(quality: String) {
+        val wv = webView ?: return
+        val js = """
+        (function() {
+          var wanted = '${quality}';
+          var gear = document.querySelector('.ytp-settings-button, button[aria-label*="Settings"], button[aria-label*="Ayarlar"]');
+          if (!gear) return 'player-settings-not-found';
+          gear.click();
+          setTimeout(function() {
+            var items = Array.from(document.querySelectorAll('.ytp-menuitem, [role="menuitem"]'));
+            var qualityItem = items.find(function(el) {
+              var t = (el.innerText || el.getAttribute('aria-label') || '').toLowerCase();
+              return t.includes('quality') || t.includes('kalite');
+            });
+            if (!qualityItem) return;
+            qualityItem.click();
+            setTimeout(function() {
+              var options = Array.from(document.querySelectorAll('.ytp-menuitem, [role="menuitem"]'));
+              var selected = options.find(function(el) {
+                var t = (el.innerText || el.getAttribute('aria-label') || '').toLowerCase();
+                return wanted === 'Otomatik' ? (t.includes('auto') || t.includes('otomatik')) : t.includes(wanted.toLowerCase());
+              });
+              if (selected) selected.click();
+            }, 250);
+          }, 250);
+          return 'quality-menu-opened';
+        })();
+        """.trimIndent()
+        wv.evaluateJavascript(js, null)
     }
 
     fun canGoBack(): Boolean = webView?.canGoBack() == true
