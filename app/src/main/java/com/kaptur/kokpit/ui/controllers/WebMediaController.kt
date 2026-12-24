@@ -12,6 +12,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.appcompat.app.AlertDialog
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -81,6 +82,10 @@ class WebMediaController(
             applyUserAgent()
             webView?.reload()
         })
+        if (!isMusicMode) {
+            top.addView(space(4f))
+            top.addView(UiFactory.pillButton(context, "⚙ Kalite", theme) { showQualityMenu() })
+        }
         root.addView(top)
 
         val frame = FrameLayout(context).apply {
@@ -156,22 +161,83 @@ class WebMediaController(
     }
 
     private fun injectAutoPlayFirstResult(wv: WebView?) {
+        // Resolve a real watch URL from the first result; YouTube's DOM changes often.
         val js = if (isMusicMode) {
             """
-            setTimeout(function() {
-              var playBtn = document.querySelector('ytmusic-responsive-list-item-renderer .title a, ytmusic-card-shelf-renderer .title a, ytmusic-play-button-renderer');
-              if (playBtn) { playBtn.click(); }
-            }, 1400);
+            (function() {
+              var selectors = [
+                'ytmusic-responsive-list-item-renderer a[href*="/watch"]',
+                'ytmusic-shelf-renderer a[href*="/watch"]',
+                'a[href*="/watch?v="]'
+              ];
+              var link = null;
+              for (var i = 0; i < selectors.length && !link; i++) link = document.querySelector(selectors[i]);
+              if (link && link.href) { window.location.href = link.href; return; }
+              var btn = document.querySelector('ytmusic-play-button-renderer, tp-yt-paper-icon-button[aria-label*="Play"]');
+              if (btn) btn.click();
+            })();
             """.trimIndent()
         } else {
             """
-            setTimeout(function() {
-              var vid = document.querySelector('ytm-video-with-context-renderer a.media-item-thumbnail-container, ytd-video-renderer a#thumbnail, a[href^="/watch?v="]');
-              if (vid) { vid.click(); }
-            }, 1400);
+            (function() {
+              var selectors = [
+                'a#video-title[href*="/watch"]',
+                'ytd-video-renderer a#thumbnail[href*="/watch"]',
+                'ytm-video-with-context-renderer a[href*="/watch"]',
+                'a[href*="/watch?v="]'
+              ];
+              var link = null;
+              for (var i = 0; i < selectors.length && !link; i++) link = document.querySelector(selectors[i]);
+              if (link && link.href) { window.location.href = link.href; return; }
+              var btn = document.querySelector('ytd-video-renderer a#thumbnail, ytm-video-with-context-renderer a');
+              if (btn) btn.click();
+            })();
             """.trimIndent()
         }
         wv?.evaluateJavascript(js, null)
+    }
+
+    private fun showQualityMenu() {
+        val labels = arrayOf("Otomatik", "1080p", "720p", "480p", "360p")
+        val values = arrayOf("auto", "hd1080", "hd720", "large", "medium")
+        AlertDialog.Builder(context)
+            .setTitle("YouTube video kalitesi")
+            .setItems(labels) { _, which -> applyVideoQuality(values[which], labels[which]) }
+            .setNegativeButton("Kapat", null)
+            .show()
+    }
+
+    private fun applyVideoQuality(value: String, label: String) {
+        val js = """
+            (function() {
+              var settings = document.querySelector('.ytp-settings-button');
+              if (!settings) return;
+              settings.click();
+              setTimeout(function() {
+                var items = Array.from(document.querySelectorAll('.ytp-menuitem'));
+                var quality = items.find(function(el) {
+                  return /quality|kalite/i.test(el.innerText || el.getAttribute('aria-label') || '');
+                });
+                if (!quality) return;
+                quality.click();
+                setTimeout(function() {
+                  var choices = Array.from(document.querySelectorAll('.ytp-menuitem'));
+                  var target = choices.find(function(el) {
+                    var t = (el.innerText || '').toLowerCase().replace(/\s/g, '');
+                    return t.indexOf('\${value}') >= 0 ||
+                      ('\${value}' === 'auto' && /auto|otomatik/i.test(t)) ||
+                      ('\${value}' === 'hd1080' && /1080/.test(t)) ||
+                      ('\${value}' === 'hd720' && /720/.test(t)) ||
+                      ('\${value}' === 'large' && /480/.test(t)) ||
+                      ('\${value}' === 'medium' && /360/.test(t));
+                  });
+                  if (target) target.click();
+                }, 250);
+              }, 250);
+            })();
+        """.trimIndent()
+        webView?.evaluateJavascript(js, null)
+        titleLabel?.text = "Kalite: $label (oynatıcı destekliyorsa)"
     }
 
     private fun injectQualityOfLifeHelpers(wv: WebView?) {
