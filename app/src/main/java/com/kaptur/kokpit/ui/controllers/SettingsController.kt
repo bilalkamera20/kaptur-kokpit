@@ -140,8 +140,9 @@ class SettingsController(
             showDarkChoiceDialog(
                 "Ekran Düzeni",
                 listOf(
-                    "auto" to "Otomatik (Ekran oranına göre)",
-                    "side" to "Kartlar Solda • Harita Sağda",
+                    "auto" to "Otomatik (Yatayda medya sağda, harita altta)",
+                    "cockpit" to "Kartlar Solda • Medya Sağ Üstte • Harita Sağ Altta",
+                    "side" to "Medya + Kartlar Solda • Harita Sağda",
                     "stacked" to "Kartlar Üstte • Harita Altta",
                     "dashboard" to "Sadece Üst Medya + Alt Kartlar",
                     "map" to "Tam Ekran Harita"
@@ -544,7 +545,7 @@ class SettingsController(
     }
 
     private fun orientationLabel(v: String) = when (v) { "landscape" -> "Yatay"; "portrait" -> "Dikey"; else -> "Otomatik" }
-    private fun layoutLabel(v: String) = when (v) { "side" -> "Yan Yana Split"; "stacked" -> "Üst-Alt Split"; "dashboard" -> "Üst Medya + Alt Kartlar"; "map" -> "Tam Harita"; else -> "Otomatik" }
+    private fun layoutLabel(v: String) = when (v) { "cockpit" -> "Kartlar Sol • Medya/Harita Sağ"; "side" -> "Yan Yana Split"; "stacked" -> "Üst-Alt Split"; "dashboard" -> "Üst Medya + Alt Kartlar"; "map" -> "Tam Harita"; else -> "Otomatik" }
 
     companion object {
         const val MOLA_URL = "https://raw.githubusercontent.com/vavvmola/tv/refs/heads/main/mola.m3u"
