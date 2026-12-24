@@ -302,7 +302,8 @@ class SpectrumView @JvmOverloads constructor(
         stars.forEachIndexed { i, (sx, sy, sr) ->
             val drift = if (isAnimating) sin(phase + i * 0.7f) * 0.08f else 0f
             val x = ((sx + drift + 1f) % 1f) * w
-            val y = ((sy + if (isAnimating) cos(phase * 0.7f + i) * 0.05f else 0f + 1f) % 1f) * h
+            val yOffset = if (isAnimating) cos(phase * 0.7f + i) * 0.05f else 0f
+            val y = (((sy + yOffset + 1f) % 1f) * h)
             dotPaint.color = if (i % 3 == 0) secondaryColor else primaryColor
             dotPaint.alpha = if (isAnimating) 210 else 110
             canvas.drawCircle(x, y, sr * (if (isAnimating) 1f + abs(sin(phase + i)) else 0.7f), dotPaint)
