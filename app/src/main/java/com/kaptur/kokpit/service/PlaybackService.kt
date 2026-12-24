@@ -19,6 +19,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.kaptur.kokpit.KapturApp
@@ -82,8 +83,20 @@ class PlaybackService : MediaBrowserServiceCompat() {
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
 
+        // Keep live HLS/IPTV startup latency low without removing a small safety buffer.
+        val liveLoadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                1_500,  // minimum buffer
+                15_000, // maximum buffer
+                500,    // start playback quickly
+                1_000   // resume quickly after a short rebuffer
+            )
+            .setPrioritizeTimeOverSizeThresholds(true)
+            .build()
+
         exoPlayer = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dsFactory))
+            .setLoadControl(liveLoadControl)
             .setAudioAttributes(audioAttrs, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
@@ -202,6 +215,11 @@ class PlaybackService : MediaBrowserServiceCompat() {
         currentIsRadio = isRadio
         currentIsVideo = isVideo
         currentSubtitle = "Bağlanıyor..."
+        val playbackAudioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(if (isVideo) C.AUDIO_CONTENT_TYPE_MOVIE else C.AUDIO_CONTENT_TYPE_MUSIC)
+            .build()
+        exoPlayer.setAudioAttributes(playbackAudioAttributes, true)
         if (list != null) {
             playlist = list
             currentIndex = list.indexOfFirst { it.url == url }
