@@ -34,6 +34,7 @@ class WebMediaController(
 ) {
     private val prefs = KapturApp.instance.prefs
     private var webView: WebView? = null
+    private var rootView: View? = null
     private var pendingAutoPlay = false
     private var titleLabel: TextView? = null
     private var qualityButton: TextView? = null
@@ -47,6 +48,7 @@ class WebMediaController(
     @SuppressLint("SetJavaScriptEnabled")
     fun createView(theme: ThemePalette): View {
         currentTheme = theme
+        rootView?.let { return it }
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = ViewGroup.LayoutParams(
@@ -137,6 +139,7 @@ class WebMediaController(
         wv.loadUrl(homeUrl)
         frame.addView(wv)
         root.addView(frame)
+        rootView = root
         return root
     }
 
@@ -287,5 +290,6 @@ class WebMediaController(
         CookieManager.getInstance().flush()
         webView?.destroy()
         webView = null
+        rootView = null
     }
 }
