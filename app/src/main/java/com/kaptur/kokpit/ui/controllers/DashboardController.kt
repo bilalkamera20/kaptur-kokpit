@@ -135,6 +135,59 @@ class DashboardController(
         return outer
     }
 
+
+    /**
+     * Wide automotive cockpit: cards stay in the left column; media controls and
+     * the live map share the right column. The map is kept below the media stage.
+     */
+    fun createCockpitView(theme: ThemePalette, mapView: View): View {
+        createView(theme)
+        val hero = heroStage ?: return createView(theme)
+        val edit = editBar ?: return createView(theme)
+        val grid = gridContainer ?: return createView(theme)
+        val oldParent = hero.parent as? ViewGroup
+        oldParent?.removeView(hero)
+        (edit.parent as? ViewGroup)?.removeView(edit)
+        (grid.parent as? ViewGroup)?.removeView(grid)
+
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setPadding(UiFactory.dp(context, 5f), UiFactory.dp(context, 3f), UiFactory.dp(context, 5f), UiFactory.dp(context, 3f))
+        }
+        val leftScroll = ScrollView(context).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.44f)
+        }
+        val leftContent = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        leftContent.addView(edit)
+        leftContent.addView(grid)
+        leftScroll.addView(leftContent)
+
+        val right = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.56f)
+            setPadding(UiFactory.dp(context, 5f), 0, 0, 0)
+        }
+        hero.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.44f
+        ).apply { bottomMargin = UiFactory.dp(context, 6f) }
+        right.addView(hero)
+        right.addView(mapView, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.56f
+        ))
+        root.addView(leftScroll)
+        root.addView(right)
+        return root
+    }
+
     private fun rebuildHero() {
         val tabs = heroTabsBar ?: return
         val content = heroContent ?: return
