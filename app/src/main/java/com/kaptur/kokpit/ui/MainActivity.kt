@@ -247,6 +247,12 @@ class MainActivity : AppCompatActivity() {
         if (prefs.introAnimation) showIntroSplash()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getStringExtra("open_screen")?.let { handleExternalJump(it) }
+    }
+
     private fun initControllers() {
         dashboardCtrl = DashboardController(
             context = this,
