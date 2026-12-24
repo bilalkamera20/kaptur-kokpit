@@ -41,13 +41,13 @@ class GeminiAssistant(private val prefs: PrefsManager) {
     suspend fun testApiKey(keyOverride: String? = null): Pair<Boolean, String> = withContext(Dispatchers.IO) {
         val apiKey = (keyOverride ?: prefs.geminiApiKey).trim()
         if (apiKey.isBlank()) {
-            return@withContext false to "API anahtarı boş. Google AI Studio'dan 'AIza...' ile başlayan anahtar alın."
+            return@withContext false to "API anahtarı boş. Google AI Studio'dan aldığınız Gemini API anahtarını uygulama ayarlarına girin."
         }
         val models = listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash")
         var lastErr = ""
         for (model in models) {
             try {
-                val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
+                val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
                 val payload = JSONObject().apply {
                     put("contents", JSONArray().put(JSONObject().apply {
                         put("parts", JSONArray().put(JSONObject().put("text", "Sadece 'Merhaba' yaz.")))
@@ -75,10 +75,7 @@ class GeminiAssistant(private val prefs: PrefsManager) {
                 lastErr = "Bağlantı hatası ($model): ${e.message}"
             }
         }
-        val hint = if (apiKey.startsWith("AQ.")) {
-            "\n\nNot: Anahtarınız 'AQ.' ile başlıyor. Google AI Studio (aistudio.google.com/apikey) üzerinden alınan 'AIza...' ile başlayan Gemini API anahtarı kullanın."
-        } else ""
-        false to "$lastErr$hint"
+        false to lastErr
     }
 
     suspend fun processCommand(rawText: String): AssistantResult = withContext(Dispatchers.IO) {
@@ -133,7 +130,7 @@ Eylem kuralları:
         var lastErr = ""
         for (model in models) {
             try {
-                val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
+                val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
                 val payload = JSONObject().apply {
                     put("systemInstruction", JSONObject().apply {
                         put("parts", JSONArray().put(JSONObject().put("text", systemPrompt)))
@@ -155,7 +152,12 @@ Eylem kuralları:
                 client.newCall(req).execute().use { resp ->
                     val rawBody = resp.body?.string().orEmpty()
                     if (!resp.isSuccessful) {
-                        lastErr = "HTTP ${resp.code} ($model)"
+                        val detail = try {
+                            JSONObject(rawBody).optJSONObject("error")?.optString("message", rawBody.take(300)) ?: rawBody.take(300)
+                        } catch (_: Exception) {
+                            rawBody.take(300)
+                        }
+                        lastErr = "HTTP ${resp.code} ($model): $detail"
                         return@use
                     }
                     val root = JSONObject(rawBody)
