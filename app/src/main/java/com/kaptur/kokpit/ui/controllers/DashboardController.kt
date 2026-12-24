@@ -47,6 +47,7 @@ class DashboardController(
     private var gridContainer: GridLayout? = null
     private var editBar: LinearLayout? = null
     private var currentTheme: ThemePalette = com.kaptur.kokpit.data.Themes.byId(prefs.themeId)
+    private var webMediaViewProvider: ((Boolean) -> View)? = null
 
     private var weatherData: WeatherData? = null
     private var prayerData: PrayerTimesData? = null
@@ -58,6 +59,10 @@ class DashboardController(
     private var heroSpectrumView: SpectrumView? = null
     private var heroPlayerView: PlayerView? = null
     private var heroMediaLabel: TextView? = null
+
+    fun setWebMediaViewProvider(provider: (Boolean) -> View) {
+        webMediaViewProvider = provider
+    }
 
     fun createView(theme: ThemePalette): View {
         currentTheme = theme
@@ -296,8 +301,18 @@ class DashboardController(
                 content.addView(row)
             }
             "media" -> buildHeroAction(content, "🎬 Yerel Medya & Klipler", "Cihazınızdaki müzik ve videoları reklamsız oynatın", "Medyayı Aç") { onOpenScreen(AppScreen.MEDIA) }
-            "youtube" -> buildHeroAction(content, "▶️ YouTube", "Kendi Google üyeliğinizle giriş yapıp sınırsız izleyin", "YouTube'u Aç") { onOpenScreen(AppScreen.YOUTUBE) }
-            "ym" -> buildHeroAction(content, "🎵 YouTube Müzik (YM)", "Kendi listeleriniz ve Premium hesabınızla müzik dinleyin", "YM'yi Aç") { onOpenScreen(AppScreen.YM) }
+            "youtube" -> {
+                val embedded = webMediaViewProvider?.invoke(false)
+                if (embedded != null) content.addView(embedded, FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+                )) else buildHeroAction(content, "▶️ YouTube", "Kendi Google üyeliğinizle giriş yapıp izleyin", "YouTube'u Aç") { onOpenScreen(AppScreen.YOUTUBE) }
+            }
+            "ym" -> {
+                val embedded = webMediaViewProvider?.invoke(true)
+                if (embedded != null) content.addView(embedded, FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+                )) else buildHeroAction(content, "🎵 YouTube Müzik (YM)", "Kendi listeleriniz ve Premium hesabınızla müzik dinleyin", "YM'yi Aç") { onOpenScreen(AppScreen.YM) }
+            }
         }
     }
 
