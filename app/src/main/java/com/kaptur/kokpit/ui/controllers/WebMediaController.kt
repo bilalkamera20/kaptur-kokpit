@@ -156,19 +156,60 @@ class WebMediaController(
     }
 
     private fun injectAutoPlayFirstResult(wv: WebView?) {
+        // YouTube renders search results asynchronously. A single delayed query often
+        // runs before Polymer has attached the result rows, so retry briefly until a
+        // real result is available. Do not click navigation, channel, or playlist links.
         val js = if (isMusicMode) {
             """
-            setTimeout(function() {
-              var playBtn = document.querySelector('ytmusic-responsive-list-item-renderer .title a, ytmusic-card-shelf-renderer .title a, ytmusic-play-button-renderer');
-              if (playBtn) { playBtn.click(); }
-            }, 1400);
+            (function() {
+              if (window._kapturAutoPlayObserver) {
+                clearInterval(window._kapturAutoPlayObserver);
+              }
+              var attempts = 0;
+              window._kapturAutoPlayObserver = setInterval(function() {
+                attempts++;
+                var row = document.querySelector(
+                  'ytmusic-shelf-renderer ytmusic-responsive-list-item-renderer,' +
+                  'ytmusic-section-list-renderer ytmusic-responsive-list-item-renderer,' +
+                  'ytmusic-grid-renderer ytmusic-two-row-item-renderer'
+                );
+                var target = row && (
+                  row.querySelector('ytmusic-play-button-renderer button') ||
+                  row.querySelector('a[href*="watch?v="]') ||
+                  row.querySelector('.title a')
+                );
+                if (target) {
+                  clearInterval(window._kapturAutoPlayObserver);
+                  target.click();
+                } else if (attempts >= 30) {
+                  clearInterval(window._kapturAutoPlayObserver);
+                }
+              }, 500);
+            })();
             """.trimIndent()
         } else {
             """
-            setTimeout(function() {
-              var vid = document.querySelector('ytm-video-with-context-renderer a.media-item-thumbnail-container, ytd-video-renderer a#thumbnail, a[href^="/watch?v="]');
-              if (vid) { vid.click(); }
-            }, 1400);
+            (function() {
+              if (window._kapturAutoPlayObserver) {
+                clearInterval(window._kapturAutoPlayObserver);
+              }
+              var attempts = 0;
+              window._kapturAutoPlayObserver = setInterval(function() {
+                attempts++;
+                var target = document.querySelector(
+                  'ytm-video-with-context-renderer a.media-item-thumbnail-container,' +
+                  'ytm-video-with-context-renderer a[href*="/watch"],' +
+                  'ytd-video-renderer a#thumbnail[href*="/watch"],' +
+                  'a.media-item-thumbnail-container[href*="/watch"]'
+                );
+                if (target) {
+                  clearInterval(window._kapturAutoPlayObserver);
+                  target.click();
+                } else if (attempts >= 30) {
+                  clearInterval(window._kapturAutoPlayObserver);
+                }
+              }, 500);
+            })();
             """.trimIndent()
         }
         wv?.evaluateJavascript(js, null)
