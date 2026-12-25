@@ -85,6 +85,9 @@ class SpectrumView @JvmOverloads constructor(
     }
 
     private fun startVisualizerIfNeeded() {
+        // Real PCM FFT from ExoPlayer (RealFftAudioProcessor) is primary & immune to OS restrictions.
+        // Only attach legacy Visualizer for non-ExoPlayer audio (like WebView YouTube).
+        if (com.kaptur.kokpit.service.RealAudioAnalyzer.hasRecentPcm()) return
         if (visualizer != null) return
         try {
             val v = Visualizer(audioSessionId.coerceAtLeast(0))
@@ -152,21 +155,36 @@ class SpectrumView @JvmOverloads constructor(
     }
 
     private fun stepBands() {
-        for (i in smoothBands.indices) {
-            val target = if (hasLiveAudio) {
-                fftBands[i]
-            } else if (isAnimating) {
-                // Fallback organic energy ONLY when OS restricts Visualizer capture
-                val beat = abs(sin(phase * 1.45 + i * 0.28) * cos(phase * 0.67 - i * 0.13))
-                (0.08f + 0.78f * beat.toFloat()).coerceIn(0f, 1f)
-            } else {
-                0.06f
+        val pcmLive = com.kaptur.kokpit.service.RealAudioAnalyzer.hasRecentPcm()
+        if (pcmLive && isAnimating) {
+            val bands = com.kaptur.kokpit.service.RealAudioAnalyzer.fftBands
+            val wave = com.kaptur.kokpit.service.RealAudioAnalyzer.waveSamples
+            bassEnergy = com.kaptur.kokpit.service.RealAudioAnalyzer.bassEnergy
+            midEnergy = com.kaptur.kokpit.service.RealAudioAnalyzer.midEnergy
+            hasLiveAudio = true
+            for (i in waveSamples.indices) {
+                if (i < wave.size) waveSamples[i] = wave[i]
             }
-            // Fast attack, smooth decay (just like real Winamp!)
+            for (i in smoothBands.indices) {
+                val target = if (i < bands.size) bands[i] else 0f
+                smoothBands[i] = if (target > smoothBands[i]) {
+                    smoothBands[i] * 0.25f + target * 0.75f
+                } else {
+                    (smoothBands[i] * 0.78f + target * 0.22f).coerceAtLeast(0.01f)
+                }
+                if (smoothBands[i] > peaks[i]) peaks[i] = smoothBands[i]
+                else peaks[i] = (peaks[i] - 0.018f).coerceAtLeast(smoothBands[i])
+            }
+            return
+        }
+
+        // Secondary fallback only if OS Visualizer captured non-zero external audio (e.g. YouTube)
+        for (i in smoothBands.indices) {
+            val target = if (hasLiveAudio && isAnimating) fftBands[i] else 0.02f
             smoothBands[i] = if (target > smoothBands[i]) {
-                smoothBands[i] * 0.35f + target * 0.65f
+                smoothBands[i] * 0.30f + target * 0.70f
             } else {
-                (smoothBands[i] * 0.84f + target * 0.16f).coerceAtLeast(0.05f)
+                (smoothBands[i] * 0.80f + target * 0.20f).coerceAtLeast(0.02f)
             }
             if (smoothBands[i] > peaks[i]) peaks[i] = smoothBands[i]
             else peaks[i] = (peaks[i] - 0.015f).coerceAtLeast(smoothBands[i])
