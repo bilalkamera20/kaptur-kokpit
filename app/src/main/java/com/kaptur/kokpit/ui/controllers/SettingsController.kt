@@ -141,8 +141,9 @@ class SettingsController(
                 "Ekran Düzeni",
                 listOf(
                     "auto" to "Otomatik (Ekran oranına göre)",
-                    "side" to "Kartlar Solda • Harita Sağda",
-                    "stacked" to "Kartlar Üstte • Harita Altta",
+                    "side" to "Solda Kartlar • Sağda Medya + Harita (Önerilen)",
+                    "kokpit" to "BMW Live / M Kokpit (Kavisli Çift Kadran)",
+                    "stacked" to "Üstte Medya • Altta Harita",
                     "dashboard" to "Sadece Üst Medya + Alt Kartlar",
                     "map" to "Tam Ekran Harita"
                 )
@@ -184,6 +185,12 @@ class SettingsController(
             onToggleWakeWord(it)
             render()
         }
+        addSwitchRow(
+            area,
+            "Medya Çalarken Sürekli Dinlemeyi Duraklat",
+            "TV/Radyo/YouTube açıkken 'dink din' sesi ve yayın kesilmesini önler",
+            prefs.pauseWakeWhileMediaPlaying
+        ) { prefs.pauseWakeWhileMediaPlaying = it }
         addSwitchRow(
             area,
             "Sessiz Dinleme Yeniden Başlatma",
@@ -321,6 +328,10 @@ class SettingsController(
         addSwitchRow(area, "Vakitlerde Ezan Oku", "Namaz vakti girdiğinde otomatik ezan başlatır", prefs.ezanEnabled) {
             prefs.ezanEnabled = it; EzanAlarmScheduler.scheduleNextAsync(context)
         }
+        addSwitchRow(area, "Uygulama Kapalıyken Ezan Okunmasın", "Tamamen çıkış yapıldığında arka planda ezan çalmaz", prefs.ezanOnlyWhileAppOpen) {
+            prefs.ezanOnlyWhileAppOpen = it
+            if (it && prefs.appExplicitlyClosed) EzanAlarmScheduler.cancel(context)
+        }
         addSwitchRow(area, "Vakitlere Göre Değişik Makamlar", "Sabâ (Sabah), Rast (Öğle), Hicaz (İkindi), Segâh (Akşam), Uşşak (Yatsı)", prefs.ezanMakamEnabled) {
             prefs.ezanMakamEnabled = it
         }
@@ -346,6 +357,12 @@ class SettingsController(
         addSwitchRow(area, "YouTube Masaüstü Modu", "Geniş araç ekranları için masaüstü arayüzünü kullan", prefs.youtubeDesktopMode) {
             prefs.youtubeDesktopMode = it
         }
+        addActionRow(area, "Varsayılan YouTube Video Kalitesi", "Seçili: ${prefs.youtubePreferredQuality.uppercase()}") {
+            showDarkChoiceDialog(
+                "YouTube Video Kalitesi",
+                listOf("auto" to "Otomatik", "1080p" to "1080p HD", "720p" to "720p HD", "480p" to "480p SD", "360p" to "360p", "240p" to "240p")
+            ) { prefs.youtubePreferredQuality = it; render() }
+        }
     }
 
     private fun renderSystem(area: LinearLayout) {
@@ -361,6 +378,10 @@ class SettingsController(
         }
         addActionRow(area, "Ayar Yedeğini Göster (JSON)", "API anahtarı hariç ayarları görüntüle") {
             showDarkInfoDialog("Yedek JSON", prefs.exportBackupJson())
+        }
+        addActionRow(area, "⏻ Uygulamadan Tamamen Çıkış", "Yayını, mikrofonu, arka plan servislerini ve ezan alarmını durdurup kapatır") {
+            val act = context as? android.app.Activity
+            com.kaptur.kokpit.util.AppExitHelper.exitCompletely(context, act)
         }
     }
 
@@ -415,7 +436,12 @@ class SettingsController(
             val input = EditText(context).apply {
                 setText(currentValue)
                 setTextColor(Color.parseColor("#F8FAFC"))
-                setHintTextColor(Color.parseColor("#7E8DA6"))
+                setHintTextColor(Color.parseColor("#8595AE"))
+                highlightColor = Color.parseColor("#4428C8F0")
+                importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    setTextSelectHandle(android.graphics.drawable.ColorDrawable(currentTheme.accent))
+                }
                 hint = title
                 textSize = 14f
                 setPadding(UiFactory.dp(context, 14f), UiFactory.dp(context, 12f), UiFactory.dp(context, 14f), UiFactory.dp(context, 12f))

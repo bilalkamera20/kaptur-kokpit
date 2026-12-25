@@ -102,7 +102,16 @@ class WakeWordService : Service() {
     }
 
     private fun startListeningCycle(isRestart: Boolean) {
-        if (destroyed || isPausedForAssistant || !KapturApp.instance.prefs.continuousListening) return
+        val prefs = KapturApp.instance.prefs
+        if (destroyed || isPausedForAssistant || !prefs.continuousListening || prefs.appExplicitlyClosed) return
+        // CRITICAL FIX: Don't chime ("dink din") or steal audio focus while TV/Radio/Media is playing!
+        val am = audioManager
+        if (prefs.pauseWakeWhileMediaPlaying && am != null && am.isMusicActive) {
+            destroyRecognizer()
+            restoreBeepStreams()
+            scheduleRestart(3500L)
+            return
+        }
         destroyRecognizer()
         muteBeepStreamsBriefly()
         try {

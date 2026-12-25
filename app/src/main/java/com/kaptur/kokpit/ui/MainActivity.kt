@@ -124,8 +124,26 @@ class MainActivity : AppCompatActivity() {
     private lateinit var settingsCtrl: SettingsController
 
     private var dashboardView: View? = null
+    private var mediaStageView: View? = null
     private var mapView: View? = null
     private var tvView: View? = null
+    private var lastPartialText: String = ""
+    private var voiceManualInput: android.widget.EditText? = null
+    private var voiceSubmitted: Boolean = false
+    private val voiceWatchdog = Runnable {
+        if (voiceOverlay?.visibility == View.VISIBLE && !voiceSubmitted) {
+            if (lastPartialText.isNotBlank()) {
+                val cmd = lastPartialText
+                lastPartialText = ""
+                voiceSubmitted = true
+                stopInAppRecognizer()
+                processVoiceCommand(cmd)
+            } else {
+                voiceStatusText?.text = "Süre doldu. Tekrar konuşun veya yazın."
+                stopInAppRecognizer()
+            }
+        }
+    }
 
     private val serviceConn = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
@@ -217,6 +235,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        prefs.appExplicitlyClosed = false
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applyOrientationPreference()
 
@@ -252,7 +271,8 @@ class MainActivity : AppCompatActivity() {
             onOpenScreen = { navigateTo(it) },
             onMicClick = { triggerVoiceInput() },
             onQuickNavigate = { type -> navigateTo(AppScreen.MAP); mapCtrl.navigateSaved(type) },
-            getPlaybackService = { playbackService }
+            getPlaybackService = { playbackService },
+            getLiveWebView = { isMusic -> if (isMusic) ymCtrl.getLiveView(currentTheme) else ytCtrl.getLiveView(currentTheme) }
         )
         mapCtrl = MapController(this, locationHelper, scope)
         tvCtrl = TvController(this, scope, { playbackService }) { navigateTo(AppScreen.DASHBOARD) }
@@ -336,7 +356,8 @@ class MainActivity : AppCompatActivity() {
         buildVoiceOverlay()
         setContentView(rootFrame)
 
-        dashboardView = dashboardCtrl.createView(currentTheme)
+        dashboardView = dashboardCtrl.createCardsGridView(currentTheme)
+        mediaStageView = dashboardCtrl.createMediaStageView(currentTheme)
         mapView = mapCtrl.createView(currentTheme)
         rebuildLayoutSplit()
     }
@@ -373,36 +394,45 @@ class MainActivity : AppCompatActivity() {
         refreshBrandHeader()
         bar.addView(brandBox)
 
-        // Speedometer bar
+        // Speedometer bar (shown on landscape so portrait clock/brand never overlap)
+        val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         headerSpeedView = SpeedometerView(this).apply {
             style = SpeedometerView.STYLE_LINEAR
             accentColor = currentTheme.accent
             secondaryColor = currentTheme.accentSecondary
+            visibility = if (isLand) View.VISIBLE else View.GONE
             layoutParams = LinearLayout.LayoutParams(0, UiFactory.dp(this@MainActivity, 36f), 1f).apply {
                 marginStart = UiFactory.dp(this@MainActivity, 4f)
                 marginEnd = UiFactory.dp(this@MainActivity, 6f)
             }
         }
         bar.addView(headerSpeedView)
+        if (!isLand) {
+            bar.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
+        }
 
         // Clock
         val clockBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.END
-            setPadding(0, 0, UiFactory.dp(this@MainActivity, 6f), 0)
+            setPadding(0, 0, UiFactory.dp(this@MainActivity, 5f), 0)
         }
-        clockLabel = TextView(this).apply { text = "00:00:00"; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(currentTheme.textPrimary) }
-        dateLabel = TextView(this).apply { textSize = 9f; setTextColor(currentTheme.textSecondary) }
+        clockLabel = TextView(this).apply { text = "00:00:00"; textSize = 13f; typeface = Typeface.DEFAULT_BOLD; setTextColor(currentTheme.textPrimary) }
+        dateLabel = TextView(this).apply { textSize = 8.5f; setTextColor(currentTheme.textSecondary) }
         clockBox.addView(clockLabel)
         clockBox.addView(dateLabel)
         bar.addView(clockBox)
 
-        // ALWAYS-VISIBLE Home + Mic + Settings buttons on EVERY screen!
-        bar.addView(UiFactory.roundIconBtn(this, "🏠", currentTheme, 34f) { navigateTo(AppScreen.DASHBOARD) })
-        bar.addView(space(4f))
-        bar.addView(UiFactory.roundIconBtn(this, "🎙", currentTheme, 34f, highlighted = true) { triggerVoiceInput() })
-        bar.addView(space(4f))
-        bar.addView(UiFactory.roundIconBtn(this, "⚙", currentTheme, 34f) { navigateTo(AppScreen.SETTINGS) })
+        // ALWAYS-VISIBLE Home + Mic + Settings + Complete Exit buttons on EVERY screen!
+        bar.addView(UiFactory.roundIconBtn(this, "🏠", currentTheme, 32f) { navigateTo(AppScreen.DASHBOARD) })
+        bar.addView(space(3f))
+        bar.addView(UiFactory.roundIconBtn(this, "🎙", currentTheme, 32f, highlighted = true) { triggerVoiceInput() })
+        bar.addView(space(3f))
+        bar.addView(UiFactory.roundIconBtn(this, "⚙", currentTheme, 32f) { navigateTo(AppScreen.SETTINGS) })
+        bar.addView(space(3f))
+        bar.addView(UiFactory.roundIconBtn(this, "⏻", currentTheme, 32f) {
+            com.kaptur.kokpit.util.AppExitHelper.exitCompletely(this, this)
+        })
         return bar
     }
 
@@ -447,7 +477,7 @@ class MainActivity : AppCompatActivity() {
         bar.addView(dockStreetLabel)
 
         bar.addView(UiFactory.pillButton(this, "⇄", currentTheme) {
-            val order = listOf("auto", "side", "stacked", "dashboard", "map")
+            val order = listOf("side", "kokpit", "stacked", "dashboard", "map")
             prefs.layoutMode = order[(order.indexOf(prefs.layoutMode) + 1) % order.size]
             if (currentScreen == AppScreen.DASHBOARD) rebuildLayoutSplit()
             else navigateTo(AppScreen.DASHBOARD)
@@ -466,23 +496,55 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             visibility = View.GONE
-            setPadding(UiFactory.dp(this@MainActivity, 22f), UiFactory.dp(this@MainActivity, 16f), UiFactory.dp(this@MainActivity, 22f), UiFactory.dp(this@MainActivity, 16f))
-            background = UiFactory.glassCardBg(this@MainActivity, Color.parseColor("#F0080E18"), currentTheme.accent, 22f, 2f)
+            setPadding(UiFactory.dp(this@MainActivity, 18f), UiFactory.dp(this@MainActivity, 16f), UiFactory.dp(this@MainActivity, 18f), UiFactory.dp(this@MainActivity, 16f))
+            background = UiFactory.glassCardBg(this@MainActivity, Color.parseColor("#F5080E18"), currentTheme.accent, 22f, 2f)
             layoutParams = FrameLayout.LayoutParams(UiFactory.dp(this@MainActivity, 330f), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
         }
         voiceOverlay?.addView(TextView(this).apply { text = "🎙️ ${prefs.brandName} Asistan"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(currentTheme.accent) })
         voiceStatusText = TextView(this).apply {
             text = "Sizi dinliyorum..."
-            textSize = 14f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
-            setPadding(0, UiFactory.dp(this@MainActivity, 8f), 0, UiFactory.dp(this@MainActivity, 10f))
+            textSize = 13.5f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            setPadding(0, UiFactory.dp(this@MainActivity, 8f), 0, UiFactory.dp(this@MainActivity, 8f))
         }
         voiceOverlay?.addView(voiceStatusText)
-        voiceOverlay?.addView(UiFactory.pillButton(this, "Kapat", currentTheme) {
+        val input = android.widget.EditText(this).apply {
+            hint = "Veya buraya yazın (örn: YouTube derbeder aç)"
+            setHintTextColor(Color.parseColor("#8595AE"))
+            setTextColor(Color.parseColor("#F8FAFC"))
+            highlightColor = Color.parseColor("#4428C8F0")
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            textSize = 12.5f
+            isSingleLine = true
+            setPadding(UiFactory.dp(this@MainActivity, 12f), UiFactory.dp(this@MainActivity, 8f), UiFactory.dp(this@MainActivity, 12f), UiFactory.dp(this@MainActivity, 8f))
+            background = UiFactory.glassCardBg(this@MainActivity, Color.parseColor("#1A2334"), currentTheme.cardStroke, 12f, 1.2f)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = UiFactory.dp(this@MainActivity, 8f) }
+        }
+        voiceManualInput = input
+        voiceOverlay?.addView(input)
+
+        val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        btnRow.addView(UiFactory.pillButton(this, "Gönder", currentTheme, true) {
+            val txt = input.text.toString().trim().ifBlank { lastPartialText }
+            if (txt.isNotBlank()) {
+                input.setText("")
+                stopInAppRecognizer()
+                handler.removeCallbacks(voiceWatchdog)
+                processVoiceCommand(txt)
+            }
+        })
+        btnRow.addView(space(5f))
+        btnRow.addView(UiFactory.pillButton(this, "🔄 Dinle", currentTheme) {
+            startInAppListening()
+        })
+        btnRow.addView(space(5f))
+        btnRow.addView(UiFactory.pillButton(this, "Kapat", currentTheme) {
+            handler.removeCallbacks(voiceWatchdog)
             stopInAppRecognizer()
             tts.stop()
             hideVoiceOverlay()
             resumeWakeWordIfEnabled()
         })
+        voiceOverlay?.addView(btnRow)
         rootFrame.addView(voiceOverlay)
     }
 
@@ -508,6 +570,10 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        if (screen == AppScreen.TV || screen == AppScreen.IPTV || screen == AppScreen.MEDIA) {
+            dashboardCtrl.clearVideoPlayer()
+        }
+
         bodyContainer.removeAllViews()
         bodyContainer.orientation = LinearLayout.VERTICAL
         val view = when (screen) {
@@ -519,12 +585,14 @@ class MainActivity : AppCompatActivity() {
             AppScreen.YOUTUBE -> ytCtrl.createView(currentTheme)
             AppScreen.YM -> ymCtrl.createView(currentTheme)
             AppScreen.SETTINGS -> settingsCtrl.createView(currentTheme)
-            AppScreen.DASHBOARD -> dashboardView ?: dashboardCtrl.createView(currentTheme)
+            AppScreen.DASHBOARD -> dashboardView ?: dashboardCtrl.createCardsGridView(currentTheme)
         }
         (view.parent as? ViewGroup)?.removeView(view)
         bodyContainer.addView(view, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
         if (screen == AppScreen.MAP) mapCtrl.invalidateMapSize()
     }
+
+    private var kokpitClusterView: com.kaptur.kokpit.ui.views.KokpitClusterView? = null
 
     private fun rebuildLayoutSplit() {
         if (currentScreen != AppScreen.DASHBOARD) {
@@ -533,34 +601,75 @@ class MainActivity : AppCompatActivity() {
         }
         bodyContainer.removeAllViews()
         (dashboardView?.parent as? ViewGroup)?.removeView(dashboardView)
+        (mediaStageView?.parent as? ViewGroup)?.removeView(mediaStageView)
         (mapView?.parent as? ViewGroup)?.removeView(mapView)
         leftSplitHolder.removeAllViews()
         rightSplitHolder.removeAllViews()
 
-        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val effectiveMode = when (prefs.layoutMode) {
-            "auto" -> if (isLandscape) "side" else "dashboard"
-            else -> prefs.layoutMode
-        }
-
-        val dash = dashboardView ?: dashboardCtrl.createView(currentTheme).also { dashboardView = it }
+        val cards = dashboardView ?: dashboardCtrl.createCardsGridView(currentTheme).also { dashboardView = it }
+        val stage = mediaStageView ?: dashboardCtrl.createMediaStageView(currentTheme).also { mediaStageView = it }
         val mp = mapView ?: mapCtrl.createView(currentTheme).also { mapView = it }
         dashboardCtrl.refreshLayout()
 
+        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val effectiveMode = when (prefs.layoutMode) {
+            "auto" -> "side"
+            else -> prefs.layoutMode
+        }
+
         when (effectiveMode) {
+            "kokpit" -> {
+                // BMW Live / M Kokpit curved dual-gauge cluster surrounding live TV/Radio/Map!
+                bodyContainer.orientation = LinearLayout.VERTICAL
+                val clusterWrap = FrameLayout(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT)
+                    setPadding(UiFactory.dp(this@MainActivity, 6f), UiFactory.dp(this@MainActivity, 4f), UiFactory.dp(this@MainActivity, 6f), UiFactory.dp(this@MainActivity, 4f))
+                }
+                val innerStage = FrameLayout(this).apply {
+                    layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply {
+                        val sidePad = UiFactory.dp(this@MainActivity, if (isLandscape) 86f else 42f)
+                        val vPad = UiFactory.dp(this@MainActivity, 26f)
+                        setMargins(sidePad, vPad, sidePad, vPad)
+                    }
+                }
+                innerStage.addView(stage)
+                clusterWrap.addView(innerStage)
+                val gauge = com.kaptur.kokpit.ui.views.KokpitClusterView(this).apply {
+                    accentColor = currentTheme.accent
+                    secondaryColor = currentTheme.accentSecondary
+                    speedKmh = locationHelper.speedKmh
+                    layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+                }
+                kokpitClusterView = gauge
+                clusterWrap.addView(gauge)
+                bodyContainer.addView(clusterWrap)
+            }
             "side" -> {
                 bodyContainer.orientation = LinearLayout.HORIZONTAL
-                leftSplitHolder.addView(dash)
-                rightSplitHolder.addView(mp)
-                bodyContainer.addView(leftSplitHolder, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.56f))
-                bodyContainer.addView(rightSplitHolder, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.44f))
+                leftSplitHolder.addView(cards)
+                val rightCol = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+                }
+                val stageLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, if (isLandscape) 0.56f else 0.58f).apply {
+                    bottomMargin = UiFactory.dp(this@MainActivity, 5f)
+                }
+                val mapLp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, if (isLandscape) 0.44f else 0.42f)
+                rightCol.addView(stage, stageLp)
+                rightCol.addView(mp, mapLp)
+                rightSplitHolder.addView(rightCol)
+
+                val leftW = if (isLandscape) 0.34f else 0.39f
+                val rightW = 1f - leftW
+                bodyContainer.addView(leftSplitHolder, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, leftW))
+                bodyContainer.addView(rightSplitHolder, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, rightW))
             }
             "stacked" -> {
                 bodyContainer.orientation = LinearLayout.VERTICAL
-                leftSplitHolder.addView(dash)
+                leftSplitHolder.addView(stage)
                 rightSplitHolder.addView(mp)
-                bodyContainer.addView(leftSplitHolder, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.60f))
-                bodyContainer.addView(rightSplitHolder, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.40f))
+                bodyContainer.addView(leftSplitHolder, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.56f))
+                bodyContainer.addView(rightSplitHolder, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.44f))
             }
             "map" -> {
                 bodyContainer.orientation = LinearLayout.VERTICAL
@@ -568,10 +677,11 @@ class MainActivity : AppCompatActivity() {
             }
             else -> {
                 bodyContainer.orientation = LinearLayout.VERTICAL
-                bodyContainer.addView(dash, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
+                bodyContainer.addView(stage, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.55f))
+                bodyContainer.addView(cards, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.45f))
             }
         }
-        handler.postDelayed({ mapCtrl.invalidateMapSize() }, 300L)
+        handler.postDelayed({ mapCtrl.invalidateMapSize() }, 350L)
     }
 
     private fun refreshBrandHeader() {
@@ -663,39 +773,74 @@ class MainActivity : AppCompatActivity() {
                 startInAppListening()
             }
         } else {
-            startInAppListening()
+            // Wait 450ms so WakeWordService releases the hardware microphone cleanly!
+            showVoiceOverlay("🎙️ Mikrofon hazırlanıyor...")
+            handler.postDelayed({ startInAppListening() }, 450L)
         }
     }
 
     private fun startInAppListening() {
         stopInAppRecognizer()
-        showVoiceOverlay("Sizi dinliyorum...\n(Konuşun: örn. TRT 1 aç / Kral FM çal / Eve git)")
+        handler.removeCallbacks(voiceWatchdog)
+        lastPartialText = ""
+        voiceSubmitted = false
+        showVoiceOverlay("🎙️ Sizi dinliyorum...\n(Örn: YouTube derbeder aç / TRT 1 aç / Kral FM)")
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            hideVoiceOverlay()
-            Toast.makeText(this, "Cihazda ses tanıma servisi bulunamadı", Toast.LENGTH_SHORT).show()
-            resumeWakeWordIfEnabled()
+            voiceStatusText?.text = "Ses tanıma servisi bulunamadı.\nAşağıdan yazarak komut verebilirsiniz."
             return
         }
+        handler.postDelayed(voiceWatchdog, 11000L)
         try {
             inAppRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
                 setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: Bundle?) { voiceStatusText?.text = "🎙️ Dinliyorum..." }
+                    override fun onReadyForSpeech(params: Bundle?) { voiceStatusText?.text = "🎙️ Dinliyorum, konuşun..." }
                     override fun onBeginningOfSpeech() {}
                     override fun onRmsChanged(rmsdB: Float) {}
                     override fun onBufferReceived(buffer: ByteArray?) {}
-                    override fun onEndOfSpeech() { voiceStatusText?.text = "⏳ İşleniyor..." }
+                    override fun onEndOfSpeech() { voiceStatusText?.text = "⏳ Komut çözülüyor..." }
                     override fun onError(error: Int) {
-                        hideVoiceOverlay()
-                        resumeWakeWordIfEnabled()
+                        handler.removeCallbacks(voiceWatchdog)
+                        if (voiceSubmitted) return
+                        // HUGE FIX: If we already captured partial words before timeout/no-match, USE them!
+                        if (lastPartialText.isNotBlank()) {
+                            val cmd = lastPartialText
+                            lastPartialText = ""
+                            voiceSubmitted = true
+                            stopInAppRecognizer()
+                            processVoiceCommand(cmd)
+                            return
+                        }
+                        val msg = when (error) {
+                            SpeechRecognizer.ERROR_NO_MATCH -> "Anlaşılamadı. Tekrar konuşun veya yazın."
+                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Ses algılanmadı. 'Dinle'ye basın veya yazın."
+                            SpeechRecognizer.ERROR_AUDIO -> "Mikrofon hatası. 'Dinle' ile tekrar deneyin."
+                            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Mikrofon meşgul. 1 sn sonra 'Dinle'ye basın."
+                            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "İnternet yok veya yavaş."
+                            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Mikrofon izni verilmedi."
+                            else -> "Ses hatası (kod $error). Tekrar deneyin."
+                        }
+                        voiceStatusText?.text = msg
+                        stopInAppRecognizer()
                     }
                     override fun onResults(results: Bundle?) {
+                        handler.removeCallbacks(voiceWatchdog)
+                        if (voiceSubmitted) return
                         val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                        if (spoken.isNotBlank()) processVoiceCommand(spoken)
-                        else { hideVoiceOverlay(); resumeWakeWordIfEnabled() }
+                            .ifBlank { lastPartialText }
+                        if (spoken.isNotBlank()) {
+                            voiceSubmitted = true
+                            lastPartialText = ""
+                            processVoiceCommand(spoken)
+                        } else {
+                            voiceStatusText?.text = "Komut boş geldi. Tekrar deneyin."
+                        }
                     }
                     override fun onPartialResults(partialResults: Bundle?) {
                         val p = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                        if (p.isNotBlank()) voiceStatusText?.text = "\"$p\""
+                        if (p.isNotBlank()) {
+                            lastPartialText = p
+                            voiceStatusText?.text = "🗣️ \"$p\""
+                        }
                     }
                     override fun onEvent(eventType: Int, params: Bundle?) {}
                 })
@@ -703,13 +848,15 @@ class MainActivity : AppCompatActivity() {
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "tr-TR")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "tr-TR")
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L)
             }
             inAppRecognizer?.startListening(intent)
-        } catch (_: Exception) {
-            hideVoiceOverlay()
-            resumeWakeWordIfEnabled()
+        } catch (e: Exception) {
+            handler.removeCallbacks(voiceWatchdog)
+            voiceStatusText?.text = "Dinleyici başlatılamadı: ${e.message}"
         }
     }
 
@@ -790,6 +937,7 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 val compass = locationHelper.compassText()
                 headerSpeedView?.speedKmh = speed
+                kokpitClusterView?.speedKmh = speed
                 dashboardCtrl.updateLocation(speed, compass, currentStreet)
                 radioCtrl.updateSpeed(speed, compass)
                 mapCtrl.updateLocation(lat, lon, speed, bearing, currentStreet)

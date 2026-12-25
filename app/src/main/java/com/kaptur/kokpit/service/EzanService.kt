@@ -170,10 +170,29 @@ class EzanService : Service() {
 }
 
 object EzanAlarmScheduler {
+    fun cancel(context: Context) {
+        try {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val intent = Intent(context, EzanAlarmReceiver::class.java)
+            val pi = PendingIntent.getBroadcast(
+                context, 9001, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            am.cancel(pi)
+        } catch (_: Exception) {}
+    }
+
     fun scheduleNextAsync(context: Context) {
         CoroutineScope(Dispatchers.IO).launch {
             val app = KapturApp.instance
-            if (!app.prefs.ezanEnabled) return@launch
+            if (!app.prefs.ezanEnabled) {
+                cancel(context)
+                return@launch
+            }
+            if (app.prefs.ezanOnlyWhileAppOpen && app.prefs.appExplicitlyClosed) {
+                cancel(context)
+                return@launch
+            }
             val data = app.prayerRepo.getToday(app.prefs.cachedLat, app.prefs.cachedLon)
             val (nextName, _, nextMs) = app.prayerRepo.getNextPrayerCountdown(data)
             if (!app.prefs.isPrayerEzanEnabled(nextName)) return@launch
@@ -199,8 +218,12 @@ object EzanAlarmScheduler {
 
 class EzanAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val prefs = KapturApp.instance.prefs
+        if (prefs.ezanOnlyWhileAppOpen && prefs.appExplicitlyClosed) {
+            return
+        }
         val prayer = intent.getStringExtra(EzanService.EXTRA_PRAYER) ?: "Öğle"
-        if (KapturApp.instance.prefs.ezanEnabled && KapturApp.instance.prefs.isPrayerEzanEnabled(prayer)) {
+        if (prefs.ezanEnabled && prefs.isPrayerEzanEnabled(prayer)) {
             val svc = Intent(context, EzanService::class.java).putExtra(EzanService.EXTRA_PRAYER, prayer)
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(svc)
@@ -214,7 +237,10 @@ class EzanAlarmReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
-            EzanAlarmScheduler.scheduleNextAsync(context)
+            val prefs = KapturApp.instance.prefs
+            if (!(prefs.ezanOnlyWhileAppOpen && prefs.appExplicitlyClosed)) {
+                EzanAlarmScheduler.scheduleNextAsync(context)
+            }
         }
     }
 }

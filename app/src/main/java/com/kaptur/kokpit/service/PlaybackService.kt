@@ -68,6 +68,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
 
     override fun onCreate() {
         super.onCreate()
+        activeInstance = this
         val okHttp = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(25, TimeUnit.SECONDS)
@@ -382,7 +383,17 @@ class PlaybackService : MediaBrowserServiceCompat() {
             MediaBrowserCompat.MediaItem.FLAG_PLAYABLE
         )
 
+    fun stopAndReleaseForExit() {
+        try {
+            exoPlayer.playWhenReady = false
+            exoPlayer.stop()
+        } catch (_: Exception) {}
+        try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
+        stopSelf()
+    }
+
     override fun onDestroy() {
+        if (activeInstance === this) activeInstance = null
         scope.cancel()
         exoPlayer.release()
         mediaSession.release()
@@ -390,6 +401,8 @@ class PlaybackService : MediaBrowserServiceCompat() {
     }
 
     companion object {
+        @Volatile
+        var activeInstance: PlaybackService? = null
         const val NOTIF_ID = 1001
         const val ROOT_ID = "kaptur_root"
         const val CAT_RADIO = "cat_radio"

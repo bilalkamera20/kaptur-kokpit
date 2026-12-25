@@ -6,4 +6,5 @@
     <color name="accent_cyan">#28C8F0</color>
     <color name="text_primary">#F4F7FC</color>
     <color name="text_secondary">#9AA6BC</color>
+    <color name="autofill_highlight">#2A28C8F0</color>
 </resources>

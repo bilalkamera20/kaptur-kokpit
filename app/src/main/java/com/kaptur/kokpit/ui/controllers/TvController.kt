@@ -72,14 +72,15 @@ class TvController(
             background = UiFactory.glassCardBg(context, Color.BLACK, theme.cardStroke, 14f)
         }
         playerWrap = pWrap
-        val pv = PlayerView(context).apply {
+        val pv = android.view.LayoutInflater.from(context)
+            .inflate(com.kaptur.kokpit.R.layout.kaptur_player_view, pWrap, false) as PlayerView
+        pv.apply {
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
             useController = true
             keepScreenOn = true
-            setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
         }
         playerView = pv
         getPlaybackService()?.let { svc ->
@@ -126,7 +127,9 @@ class TvController(
         val search = EditText(context).apply {
             hint = "Kanal ara... (örn: TRT 1, ATV, Spor)"
             setHintTextColor(theme.textSecondary)
-            setTextColor(theme.textPrimary)
+            setTextColor(Color.parseColor("#F8FAFC"))
+            highlightColor = Color.parseColor("#4428C8F0")
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
             textSize = 12.5f
             isSingleLine = true
             setPadding(UiFactory.dp(context, 12f), UiFactory.dp(context, 6f), UiFactory.dp(context, 12f), UiFactory.dp(context, 6f))
@@ -189,7 +192,11 @@ class TvController(
     fun reattachPlayer() {
         getPlaybackService()?.let { svc ->
             if (!svc.currentIsRadio && svc.currentIsVideo) {
-                playerView?.player = svc.exoPlayer
+                val pv = playerView ?: return
+                if (pv.player === svc.exoPlayer) {
+                    pv.player = null
+                }
+                pv.post { pv.player = svc.exoPlayer }
                 nowPlayingLabel?.text = "📺 ${svc.currentTitle}"
             }
         }

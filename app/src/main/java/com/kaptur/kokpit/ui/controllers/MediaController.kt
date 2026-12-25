@@ -98,7 +98,9 @@ class MediaController(
             }
             background = UiFactory.glassCardBg(context, Color.BLACK, theme.cardStroke, 14f)
         }
-        val pv = PlayerView(context).apply {
+        val pv = android.view.LayoutInflater.from(context)
+            .inflate(com.kaptur.kokpit.R.layout.kaptur_player_view, pWrap, false) as PlayerView
+        pv.apply {
             useController = true
             layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
         }

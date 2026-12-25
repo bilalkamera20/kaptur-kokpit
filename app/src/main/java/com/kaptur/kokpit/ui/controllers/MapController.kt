@@ -44,6 +44,7 @@ class MapController(
 
     private var streetLabel: TextView? = null
     private var speedPill: TextView? = null
+    private var mapSpeedDial: com.kaptur.kokpit.ui.views.SpeedometerView? = null
     private var tripPill: TextView? = null
     private var routeCard: LinearLayout? = null
     private var routeTitle: TextView? = null
@@ -106,7 +107,9 @@ class MapController(
         val input = EditText(context).apply {
             hint = "Gitmek istediğiniz yeri yazın..."
             setHintTextColor(Color.parseColor("#8CA0BC"))
-            setTextColor(Color.WHITE)
+            setTextColor(Color.parseColor("#F8FAFC"))
+            highlightColor = Color.parseColor("#4428C8F0")
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
             textSize = 13f
             background = null
             isSingleLine = true
@@ -269,6 +272,23 @@ class MapController(
         bottomWrap.addView(infoBar)
 
         root.addView(bottomWrap)
+
+        // Floating live Speedometer Dial alongside the map!
+        val dial = com.kaptur.kokpit.ui.views.SpeedometerView(context).apply {
+            style = com.kaptur.kokpit.ui.views.SpeedometerView.STYLE_ARC
+            accentColor = theme.accent
+            secondaryColor = theme.accentSecondary
+            speedKmh = locationHelper.speedKmh
+            compass = locationHelper.compassText()
+            val sz = UiFactory.dp(context, 90f)
+            layoutParams = FrameLayout.LayoutParams(sz, sz, Gravity.END or Gravity.CENTER_VERTICAL).apply {
+                setMargins(0, UiFactory.dp(context, 10f), UiFactory.dp(context, 8f), 0)
+            }
+            background = UiFactory.glassCardBg(context, Color.parseColor("#B8080D16"), theme.cardStroke, 45f, 1.2f)
+        }
+        mapSpeedDial = dial
+        root.addView(dial)
+
         return root
     }
 
@@ -288,6 +308,8 @@ class MapController(
 
     fun updateLocation(lat: Double, lon: Double, speedKmh: Float, bearing: Float, street: String) {
         speedPill?.text = "${speedKmh.toInt()} km/s"
+        mapSpeedDial?.speedKmh = speedKmh
+        mapSpeedDial?.compass = locationHelper.compassText()
         streetLabel?.text = street
         tripPill?.text = String.format(
             "%.1f km • %s • Ort %d • Maks %d • %.2fG",

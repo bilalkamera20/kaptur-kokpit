@@ -27,20 +27,23 @@ import com.kaptur.kokpit.ui.views.UiFactory
 import java.util.Collections
 
 /**
- * Dashboard with a WIDE TOP MEDIA STAGE (TV | Radyo | Medya | YouTube | YM)
- * and customizable cards grid BELOW (Hava Durumu, Namaz Vakitleri, Harita, Sesli Komut, Hız, IPTV).
+ * Provides TWO independent views so MainActivity can place:
+ * - LEFT  : Scrollable Cards Grid (all 6 prayer times visible, weather, IPTV, voice, speed!)
+ * - RIGHT TOP : BIG Live Media Stage directly embedding LIVE TV / Radio Winamp / Media / YouTube / YM!
  */
 class DashboardController(
     private val context: Context,
     private val onOpenScreen: (AppScreen) -> Unit,
     private val onMicClick: () -> Unit,
     private val onQuickNavigate: (String) -> Unit,
-    private val getPlaybackService: () -> PlaybackService?
+    private val getPlaybackService: () -> PlaybackService?,
+    private val getLiveWebView: (isMusic: Boolean) -> View
 ) {
     private val prefs = KapturApp.instance.prefs
     private var editMode = false
-    private var activeHeroTab = "tv" // tv, radio, media, youtube, ym
-    private var rootScroll: ScrollView? = null
+    var activeHeroTab = "tv" // tv, radio, media, youtube, ym
+        private set
+
     private var heroStage: LinearLayout? = null
     private var heroTabsBar: LinearLayout? = null
     private var heroContent: FrameLayout? = null
@@ -59,7 +62,40 @@ class DashboardController(
     private var heroPlayerView: PlayerView? = null
     private var heroMediaLabel: TextView? = null
 
-    fun createView(theme: ThemePalette): View {
+    /**
+     * BIG Live Media Stage for TOP-RIGHT (TV, Radyo, Medya, YouTube, YM directly playable inline!)
+     */
+    fun createMediaStageView(theme: ThemePalette): View {
+        currentTheme = theme
+        val stage = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            background = UiFactory.glassCardBg(context, currentTheme.cardBg, currentTheme.accent, 14f, 1.4f)
+            setPadding(UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), UiFactory.dp(context, 6f))
+        }
+        heroStage = stage
+        heroTabsBar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, UiFactory.dp(context, 5f))
+        }
+        heroContent = FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+            background = UiFactory.glassCardBg(context, Color.parseColor("#CC05080F"), currentTheme.cardStroke, 12f, 1f)
+        }
+        stage.addView(heroTabsBar)
+        stage.addView(heroContent)
+        rebuildHero()
+        return stage
+    }
+
+    /**
+     * Scrollable Cards Grid for LEFT panel (Weather, Prayer Times with all 6 rows, IPTV, Voice, Speed, Map)
+     */
+    fun createCardsGridView(theme: ThemePalette): View {
         currentTheme = theme
         val outer = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -67,72 +103,36 @@ class DashboardController(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 4f), UiFactory.dp(context, 8f), UiFactory.dp(context, 4f))
+            setPadding(UiFactory.dp(context, 4f), UiFactory.dp(context, 2f), UiFactory.dp(context, 4f), UiFactory.dp(context, 2f))
         }
-
-        // Scrollable dashboard: Top wide media hero stage + customizable cards grid below
-        rootScroll = ScrollView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
-            isFillViewport = true
-            isVerticalScrollBarEnabled = false
-        }
-
-        val inner = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT
-            )
-        }
-
-        // 1. TOP WIDE MEDIA STAGE (TV, Radyo, Medya, YouTube, YM)
-        heroStage = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                UiFactory.dp(context, (186f * prefs.cardScale).coerceIn(150f, 250f))
-            ).apply {
-                bottomMargin = UiFactory.dp(context, 8f)
-            }
-            background = UiFactory.glassCardBg(context, currentTheme.cardBg, currentTheme.accent, 18f, 1.4f)
-            setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 7f), UiFactory.dp(context, 8f), UiFactory.dp(context, 8f))
-        }
-        heroTabsBar = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, UiFactory.dp(context, 6f))
-        }
-        heroContent = FrameLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
-            background = UiFactory.glassCardBg(context, Color.parseColor("#B8060A12"), currentTheme.cardStroke, 14f, 1f)
-        }
-        heroStage?.addView(heroTabsBar)
-        heroStage?.addView(heroContent)
-        inner.addView(heroStage)
-
-        // 2. Edit bar
         editBar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(UiFactory.dp(context, 2f), 0, UiFactory.dp(context, 2f), UiFactory.dp(context, 4f))
         }
-        inner.addView(editBar)
+        outer.addView(editBar)
 
-        // 3. CARDS BELOW
+        val scroll = ScrollView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+        }
         gridContainer = GridLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
             )
         }
-        inner.addView(gridContainer)
-        rootScroll?.addView(inner)
-        outer.addView(rootScroll)
-
-        rebuildHero()
+        scroll.addView(gridContainer)
+        outer.addView(scroll)
         rebuildEditBar()
         rebuildGrid()
         return outer
+    }
+
+    fun selectMediaTab(tabId: String) {
+        activeHeroTab = tabId
+        rebuildHero()
     }
 
     private fun rebuildHero() {
@@ -144,151 +144,163 @@ class DashboardController(
         heroPlayerView = null
         heroMediaLabel = null
 
-        heroStage?.background = UiFactory.glassCardBg(context, currentTheme.cardBg, currentTheme.accent, 18f, 1.4f)
+        heroStage?.background = UiFactory.glassCardBg(context, currentTheme.cardBg, currentTheme.accent, 14f, 1.4f)
         val tabItems = listOf(
-            "tv" to "📺 TV",
-            "radio" to "📻 Radyo",
-            "media" to "🎬 Medya",
-            "youtube" to "▶️ YouTube",
-            "ym" to "🎵 YM"
+            "tv" to "📺TV",
+            "radio" to "📻Radyo",
+            "media" to "🎬Medya",
+            "youtube" to "▶YT",
+            "ym" to "🎵YM"
         )
         tabItems.forEachIndexed { idx, (id, label) ->
             val pill = UiFactory.pillButton(context, label, currentTheme, highlighted = (activeHeroTab == id)) {
                 activeHeroTab = id
                 rebuildHero()
             }.apply {
-                textSize = 11f
-                setPadding(UiFactory.dp(context, 6f), UiFactory.dp(context, 5f), UiFactory.dp(context, 6f), UiFactory.dp(context, 5f))
+                textSize = 10.5f
+                maxLines = 1
+                setPadding(UiFactory.dp(context, 4f), UiFactory.dp(context, 5f), UiFactory.dp(context, 4f), UiFactory.dp(context, 5f))
             }
             val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            if (idx > 0) lp.marginStart = UiFactory.dp(context, 4f)
+            if (idx > 0) lp.marginStart = UiFactory.dp(context, 3f)
             tabs.addView(pill, lp)
         }
 
         val svc = getPlaybackService()
         when (activeHeroTab) {
             "tv" -> {
-                val pv = PlayerView(context).apply {
-                    useController = false
+                val pv = android.view.LayoutInflater.from(context)
+                    .inflate(com.kaptur.kokpit.R.layout.kaptur_player_view, content, false) as PlayerView
+                pv.apply {
+                    useController = true
+                    keepScreenOn = true
                     layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
-                    visibility = if (svc != null && svc.currentIsVideo && svc.exoPlayer.isPlaying) View.VISIBLE else View.GONE
                     if (svc != null && svc.currentIsVideo) player = svc.exoPlayer
                 }
                 heroPlayerView = pv
                 content.addView(pv)
-                val info = LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER
-                    setPadding(UiFactory.dp(context, 12f), UiFactory.dp(context, 10f), UiFactory.dp(context, 12f), UiFactory.dp(context, 10f))
-                    layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
-                    setOnClickListener { onOpenScreen(AppScreen.TV) }
+                val bar = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 4f), UiFactory.dp(context, 8f), UiFactory.dp(context, 4f))
+                    setBackgroundColor(Color.parseColor("#88000000"))
+                    layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP)
                 }
                 val lbl = TextView(context).apply {
-                    text = if (svc?.currentIsVideo == true && svc.currentUrl.isNotBlank()) "📺 ${svc.currentTitle} • Canlı" else "📺 Canlı TV • mola.m3u (8900+ kanal)"
-                    textSize = 14f
-                    typeface = Typeface.DEFAULT_BOLD
-                    setTextColor(Color.WHITE)
-                    gravity = Gravity.CENTER
+                    text = if (svc?.currentIsVideo == true && svc.currentUrl.isNotBlank()) "📺 ${svc.currentTitle}" else "📺 Canlı TV (mola.m3u)"
+                    textSize = 11f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE); maxLines = 1
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 }
                 heroMediaLabel = lbl
-                info.addView(lbl)
-                info.addView(TextView(context).apply {
-                    text = "Üstte geniş yayın & altta kaydırmalı liste için dokunun"
-                    textSize = 11f
-                    setTextColor(currentTheme.textSecondary)
-                    gravity = Gravity.CENTER
+                bar.addView(lbl)
+                bar.addView(UiFactory.pillButton(context, "⛶ Liste", currentTheme, true) { onOpenScreen(AppScreen.TV) }.apply {
+                    textSize = 10f; setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 3f), UiFactory.dp(context, 8f), UiFactory.dp(context, 3f))
                 })
-                content.addView(info)
+                content.addView(bar)
             }
             "radio" -> {
-                val row = LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(UiFactory.dp(context, 12f), UiFactory.dp(context, 8f), UiFactory.dp(context, 12f), UiFactory.dp(context, 8f))
-                    setOnClickListener { onOpenScreen(AppScreen.RADIO) }
+                val wrap = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                    setPadding(UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), UiFactory.dp(context, 6f))
                 }
+                val topRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                val lbl = TextView(context).apply {
+                    text = if (svc?.currentIsRadio == true && svc.currentUrl.isNotBlank()) "♪ ${svc.currentTitle} • ${SpectrumView.styleName(prefs.spectrumStyle)}" else "📻 ${SpectrumView.styleName(prefs.spectrumStyle)}"
+                    textSize = 10.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(currentTheme.accentSecondary); maxLines = 1
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                heroMediaLabel = lbl
+                topRow.addView(lbl)
+                topRow.addView(UiFactory.pillButton(context, "Liste", currentTheme, true) { onOpenScreen(AppScreen.RADIO) }.apply {
+                    textSize = 10f; setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 3f), UiFactory.dp(context, 8f), UiFactory.dp(context, 3f))
+                })
+                wrap.addView(topRow)
+
                 val spec = SpectrumView(context).apply {
                     visualizerStyle = prefs.spectrumStyle
                     primaryColor = currentTheme.accentSecondary
                     secondaryColor = currentTheme.accent
+                    if (svc != null) attachAudioSession(svc.exoPlayer.audioSessionId)
                     isAnimating = svc?.exoPlayer?.isPlaying == true && svc.currentIsRadio
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.55f)
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
                     setOnClickListener {
-                        val name = cycleStyle()
+                        val nextName = cycleStyle()
                         prefs.spectrumStyle = visualizerStyle
-                        heroMediaLabel?.text = "Stil: $name"
+                        heroMediaLabel?.text = "✦ $nextName (Dokun Değiştir)"
                     }
                 }
                 heroSpectrumView = spec
-                val right = LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.45f)
-                    setPadding(UiFactory.dp(context, 10f), 0, 0, 0)
-                }
-                right.addView(TextView(context).apply {
-                    text = if (svc?.currentIsRadio == true && svc.currentUrl.isNotBlank()) "♪ ${svc.currentTitle}" else "📻 Canlı Radyo"
-                    textSize = 14.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE); gravity = Gravity.CENTER
-                })
-                val lbl = TextView(context).apply {
-                    text = "Winamp spektrum • Dokun değiştir"
-                    textSize = 10.5f; setTextColor(currentTheme.textSecondary); gravity = Gravity.CENTER
-                }
-                heroMediaLabel = lbl
-                right.addView(lbl)
-                right.addView(spaceV(6f))
-                right.addView(UiFactory.pillButton(context, "Radyoyu Aç", currentTheme, true) { onOpenScreen(AppScreen.RADIO) })
-                row.addView(spec)
-                row.addView(right)
-                content.addView(row)
+                wrap.addView(spec)
+                content.addView(wrap)
             }
-            "media" -> buildHeroAction(content, "🎬 Yerel Medya & Klipler", "Cihazınızdaki müzik ve videoları reklamsız oynatın", "Medyayı Aç") { onOpenScreen(AppScreen.MEDIA) }
-            "youtube" -> buildHeroAction(content, "▶️ YouTube", "Kendi Google üyeliğinizle giriş yapıp sınırsız izleyin", "YouTube'u Aç") { onOpenScreen(AppScreen.YOUTUBE) }
-            "ym" -> buildHeroAction(content, "🎵 YouTube Müzik (YM)", "Kendi listeleriniz ve Premium hesabınızla müzik dinleyin", "YM'yi Aç") { onOpenScreen(AppScreen.YM) }
+            "youtube" -> {
+                // Directly embed the LIVE YouTube WebView right inside the home screen stage!
+                val liveYt = getLiveWebView(false)
+                (liveYt.parent as? ViewGroup)?.removeView(liveYt)
+                content.addView(liveYt, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+                addInlineExpandBtn(content, "⛶ Tam YouTube") { onOpenScreen(AppScreen.YOUTUBE) }
+            }
+            "ym" -> {
+                // Directly embed the LIVE YouTube Müzik WebView right inside the home screen stage!
+                val liveYm = getLiveWebView(true)
+                (liveYm.parent as? ViewGroup)?.removeView(liveYm)
+                content.addView(liveYm, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+                addInlineExpandBtn(content, "⛶ Tam YM") { onOpenScreen(AppScreen.YM) }
+            }
+            "media" -> {
+                val pv = PlayerView(context).apply {
+                    useController = true
+                    layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+                    if (svc != null && svc.currentIsVideo) player = svc.exoPlayer
+                }
+                heroPlayerView = pv
+                content.addView(pv)
+                val bar = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 4f), UiFactory.dp(context, 8f), UiFactory.dp(context, 4f))
+                    setBackgroundColor(Color.parseColor("#88000000"))
+                    layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP)
+                }
+                bar.addView(TextView(context).apply {
+                    text = "🎬 Yerel Medya"; textSize = 11f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                bar.addView(UiFactory.pillButton(context, "Dosyalar", currentTheme, true) { onOpenScreen(AppScreen.MEDIA) }.apply {
+                    textSize = 10f; setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 3f), UiFactory.dp(context, 8f), UiFactory.dp(context, 3f))
+                })
+                content.addView(bar)
+            }
         }
     }
 
-    private fun buildHeroAction(content: FrameLayout, title: String, sub: String, btnText: String, onClick: () -> Unit) {
-        val box = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(UiFactory.dp(context, 14f), UiFactory.dp(context, 10f), UiFactory.dp(context, 14f), UiFactory.dp(context, 10f))
-            setOnClickListener { onClick() }
+    private fun addInlineExpandBtn(content: FrameLayout, label: String, onClick: () -> Unit) {
+        val btn = UiFactory.pillButton(context, label, currentTheme, true, onClick).apply {
+            textSize = 9.5f
+            alpha = 0.88f
+            setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 4f), UiFactory.dp(context, 8f), UiFactory.dp(context, 4f))
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
+                setMargins(0, UiFactory.dp(context, 4f), UiFactory.dp(context, 4f), 0)
+            }
         }
-        box.addView(TextView(context).apply { text = title; textSize = 16f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE); gravity = Gravity.CENTER })
-        box.addView(TextView(context).apply { text = sub; textSize = 11.5f; setTextColor(currentTheme.textSecondary); gravity = Gravity.CENTER; setPadding(0, UiFactory.dp(context, 3f), 0, UiFactory.dp(context, 8f)) })
-        box.addView(UiFactory.pillButton(context, btnText, currentTheme, true) { onClick() })
-        content.addView(box)
+        content.addView(btn)
     }
 
     private fun rebuildEditBar() {
         val bar = editBar ?: return
         bar.removeAllViews()
-        val hint = TextView(context).apply {
-            text = if (editMode) "Kartları taşı (◀ ▶), boyutlandır (⤢) veya gizle" else "Alt Kartlar • Uzun basarak düzenleyin"
-            textSize = 11f
-            setTextColor(currentTheme.textSecondary)
+        bar.addView(TextView(context).apply {
+            text = if (editMode) "Taşı • Gizle" else "Kartlar"
+            textSize = 10.5f; setTextColor(currentTheme.textSecondary)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        bar.addView(hint)
-        bar.addView(UiFactory.pillButton(
-            context,
-            if (editMode) "✓ Bitti" else "⊞ Kartları Düzenle",
-            currentTheme,
-            highlighted = editMode
-        ) {
-            editMode = !editMode
-            rebuildEditBar()
-            rebuildGrid()
         })
+        bar.addView(UiFactory.pillButton(context, if (editMode) "✓" else "⊞", currentTheme, editMode) {
+            editMode = !editMode; rebuildEditBar(); rebuildGrid()
+        }.apply { textSize = 11f; setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 3f), UiFactory.dp(context, 8f), UiFactory.dp(context, 3f)) })
         if (editMode) {
-            val btnReset = UiFactory.pillButton(context, "↺", currentTheme) {
-                prefs.resetDashboardCards()
-                Toast.makeText(context, "Kart düzeni sıfırlandı", Toast.LENGTH_SHORT).show()
-                rebuildGrid()
-            }
-            bar.addView(btnReset, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                marginStart = UiFactory.dp(context, 6f)
+            bar.addView(UiFactory.pillButton(context, "↺", currentTheme) {
+                prefs.resetDashboardCards(); rebuildGrid()
+            }.apply {
+                textSize = 11f; setPadding(UiFactory.dp(context, 7f), UiFactory.dp(context, 3f), UiFactory.dp(context, 7f), UiFactory.dp(context, 3f))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = UiFactory.dp(context, 3f) }
             })
         }
     }
@@ -300,75 +312,60 @@ class DashboardController(
         rebuildGrid()
     }
 
-    fun updateWeather(data: WeatherData?) {
-        weatherData = data
-        rebuildGrid()
-    }
-
-    fun updatePrayer(data: PrayerTimesData?) {
-        prayerData = data
-        rebuildGrid()
-    }
-
+    fun updateWeather(data: WeatherData?) { weatherData = data; rebuildGrid() }
+    fun updatePrayer(data: PrayerTimesData?) { prayerData = data; rebuildGrid() }
     fun updateLocation(speedKmh: Float, compass: String, street: String) {
-        currentSpeed = speedKmh
-        currentCompass = compass
-        currentStreet = street
-        miniSpeedView?.speedKmh = speedKmh
-        miniSpeedView?.compass = compass
+        currentSpeed = speedKmh; currentCompass = compass; currentStreet = street
+        miniSpeedView?.speedKmh = speedKmh; miniSpeedView?.compass = compass
     }
 
     fun updatePlaybackState(title: String, subtitle: String, isPlaying: Boolean, isVideo: Boolean) {
         heroSpectrumView?.isAnimating = isPlaying
-        heroMediaLabel?.text = "$title • $subtitle"
+        if (activeHeroTab != "youtube" && activeHeroTab != "ym") {
+            heroMediaLabel?.text = "$title • $subtitle"
+        }
         val svc = getPlaybackService()
-        if (activeHeroTab == "tv" && isVideo && isPlaying && svc != null && heroPlayerView != null) {
-            heroPlayerView?.visibility = View.VISIBLE
+        if ((activeHeroTab == "tv" || activeHeroTab == "media") && isVideo && svc != null && heroPlayerView != null) {
             if (heroPlayerView?.player != svc.exoPlayer) heroPlayerView?.player = svc.exoPlayer
         }
     }
 
-    fun refreshLayout() {
-        rebuildHero()
-        rebuildGrid()
+    fun clearVideoPlayer() {
+        heroPlayerView?.player = null
     }
+
+    fun refreshLayout() { rebuildHero(); rebuildGrid() }
 
     private fun rebuildGrid() {
         val grid = gridContainer ?: return
         grid.removeAllViews()
         miniSpeedView = null
+        // 1 crisp stacked column inside the narrow LEFT panel so ALL 6 prayer times & cards fit cleanly!
+        grid.columnCount = 1
 
-        val dm = context.resources.displayMetrics
-        val widthDp = dm.widthPixels / dm.density
-        val colCount = when {
-            widthDp >= 860f -> 4
-            widthDp >= 600f -> 3
-            else -> 2
-        }
-        grid.columnCount = colCount
-
-        // Hide the 5 big hero modules from the lower grid unless user enters Edit mode
-        val heroIds = setOf("tv", "radio", "media", "youtube", "ym")
+        val heroIds = setOf("tv", "radio", "media", "youtube", "ym", "map")
         val cards = prefs.dashboardCards.toMutableList()
         val visibleCards = if (editMode) cards else cards.filter { it.enabled && it.id !in heroIds }
-        val cardBaseH = UiFactory.dp(context, (112f * prefs.cardScale).coerceIn(88f, 158f))
-        val margin = UiFactory.dp(context, 4f)
+        val baseH = UiFactory.dp(context, (86f * prefs.cardScale).coerceIn(70f, 120f))
+        val margin = UiFactory.dp(context, 3f)
 
         visibleCards.forEach { card ->
             val realIdx = cards.indexOfFirst { it.id == card.id }
-            val span = card.span.coerceIn(1, colCount)
-            val heightPx = if (card.heightScale > 1) (cardBaseH * 1.48f).toInt() else cardBaseH
-
-            val cardView = buildCard(card, cards, realIdx)
-            val params = GridLayout.LayoutParams().apply {
+            // Give Namaz Vakitleri extra height so ALL 6 times are always visible!
+            val heightPx = when (card.id) {
+                "prayer" -> UiFactory.dp(context, (152f * prefs.cardScale).coerceIn(136f, 200f))
+                "speed" -> UiFactory.dp(context, (108f * prefs.cardScale).coerceIn(92f, 145f))
+                else -> baseH
+            }
+            val view = buildCard(card, cards, realIdx)
+            val lp = GridLayout.LayoutParams().apply {
                 width = 0
                 height = heightPx
-                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, span, span.toFloat())
-                rowSpec = GridLayout.spec(GridLayout.UNDEFINED)
+                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1, 1f)
                 setMargins(margin, margin, margin, margin)
             }
-            cardView.layoutParams = params
-            grid.addView(cardView)
+            view.layoutParams = lp
+            grid.addView(view)
         }
     }
 
@@ -376,7 +373,7 @@ class DashboardController(
         val t = currentTheme
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(UiFactory.dp(context, 10f), UiFactory.dp(context, 9f), UiFactory.dp(context, 10f), UiFactory.dp(context, 9f))
+            setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 7f), UiFactory.dp(context, 8f), UiFactory.dp(context, 7f))
             alpha = if (card.enabled) 1f else 0.45f
             val topTint = when (card.id) {
                 "weather" -> Color.parseColor("#D63A2B16")
@@ -384,39 +381,70 @@ class DashboardController(
                 "voice" -> t.accentSoft
                 else -> t.cardBg
             }
-            background = UiFactory.gradientCardBg(context, topTint, t.cardBg, if (card.id == "voice" || card.id == "prayer") t.accent else t.cardStroke, 16f)
-            setOnLongClickListener {
-                editMode = true; rebuildEditBar(); rebuildGrid(); true
-            }
+            background = UiFactory.gradientCardBg(context, topTint, t.cardBg, if (card.id == "voice" || card.id == "prayer") t.accent else t.cardStroke, 13f)
+            setOnLongClickListener { editMode = true; rebuildEditBar(); rebuildGrid(); true }
             setOnClickListener { if (!editMode) handleCardClick(card.id) }
         }
-
         when (card.id) {
-            "weather" -> buildWeatherContent(box, t)
-            "prayer" -> buildPrayerContent(box, t)
-            "speed" -> buildSpeedContent(box, t)
-            "map" -> buildMapPreviewContent(box, t)
+            "weather" -> {
+                box.gravity = Gravity.CENTER
+                val w = weatherData
+                box.addView(TextView(context).apply { text = w?.city ?: prefs.prayerCity; textSize = 9.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(t.accent); maxLines = 1 })
+                box.addView(TextView(context).apply { text = if (w != null) "${w.emoji} ${w.tempC}°C" else "⛅ --°C"; textSize = 19f; typeface = Typeface.DEFAULT_BOLD; setTextColor(t.textPrimary) })
+                box.addView(TextView(context).apply { text = if (w != null) "${w.condition} • %${w.humidity}" else "Yükleniyor..."; textSize = 9.5f; setTextColor(t.textSecondary); maxLines = 1 })
+            }
+            "prayer" -> {
+                val p = prayerData
+                box.addView(TextView(context).apply { text = "🕌 NAMAZ"; textSize = 9.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(t.accent); gravity = Gravity.CENTER })
+                if (p != null) {
+                    val (nextName, diffStr, _) = KapturApp.instance.prayerRepo.getNextPrayerCountdown(p)
+                    box.addView(TextView(context).apply {
+                        text = "$nextName: $diffStr"
+                        textSize = 9.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(t.accentSecondary); gravity = Gravity.CENTER; maxLines = 1
+                    })
+                    box.addView(TextView(context).apply {
+                        text = EzanMakams.labelFor(nextName)
+                        textSize = 8.5f; setTextColor(t.textSecondary); gravity = Gravity.CENTER; maxLines = 1
+                    })
+                    val rows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f) }
+                    for ((name, time) in p.list()) {
+                        val isNext = name == nextName
+                        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+                        row.addView(TextView(context).apply {
+                            text = name; textSize = 9.5f; typeface = if (isNext) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                            setTextColor(if (isNext) t.accent else t.textSecondary); layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                        })
+                        row.addView(TextView(context).apply { text = time; textSize = 9.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(if (isNext) t.accent else t.textPrimary) })
+                        rows.addView(row)
+                    }
+                    box.addView(rows)
+                } else {
+                    box.addView(TextView(context).apply { text = "Yükleniyor..."; textSize = 10f; setTextColor(t.textSecondary); gravity = Gravity.CENTER })
+                }
+            }
+            "speed" -> {
+                val sv = SpeedometerView(context).apply {
+                    style = SpeedometerView.STYLE_ARC; accentColor = t.accent; secondaryColor = t.accentSecondary
+                    speedKmh = currentSpeed; compass = currentCompass
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+                }
+                miniSpeedView = sv; box.addView(sv)
+            }
             else -> {
                 box.gravity = Gravity.CENTER
-                box.addView(TextView(context).apply { text = card.icon; textSize = 24f * prefs.textScale; gravity = Gravity.CENTER })
-                box.addView(TextView(context).apply { text = card.title; textSize = 13.5f * prefs.textScale; typeface = Typeface.DEFAULT_BOLD; setTextColor(t.textPrimary); gravity = Gravity.CENTER })
-                box.addView(TextView(context).apply { text = card.subtitle; textSize = 10f * prefs.textScale; setTextColor(t.textSecondary); gravity = Gravity.CENTER; maxLines = 1 })
+                box.addView(TextView(context).apply { text = card.icon; textSize = 20f; gravity = Gravity.CENTER })
+                box.addView(TextView(context).apply { text = card.title; textSize = 12f; typeface = Typeface.DEFAULT_BOLD; setTextColor(t.textPrimary); gravity = Gravity.CENTER; maxLines = 1 })
+                box.addView(TextView(context).apply { text = card.subtitle; textSize = 9f; setTextColor(t.textSecondary); gravity = Gravity.CENTER; maxLines = 1 })
             }
         }
-
         if (editMode && realIdx >= 0) {
-            val ctrl = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, UiFactory.dp(context, 4f), 0, 0)
-            }
+            val ctrl = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, UiFactory.dp(context, 3f), 0, 0) }
             listOf(
-                smallChip("◀") { if (realIdx > 0) { Collections.swap(allCards, realIdx, realIdx - 1); prefs.dashboardCards = allCards; rebuildGrid() } },
-                smallChip("▶") { if (realIdx < allCards.size - 1) { Collections.swap(allCards, realIdx, realIdx + 1); prefs.dashboardCards = allCards; rebuildGrid() } },
-                smallChip(if (card.span > 1) "⤡" else "⤢") { card.span = if (card.span > 1) 1 else 2; prefs.dashboardCards = allCards; rebuildGrid() },
+                smallChip("▲") { if (realIdx > 0) { Collections.swap(allCards, realIdx, realIdx - 1); prefs.dashboardCards = allCards; rebuildGrid() } },
+                smallChip("▼") { if (realIdx < allCards.size - 1) { Collections.swap(allCards, realIdx, realIdx + 1); prefs.dashboardCards = allCards; rebuildGrid() } },
                 smallChip(if (card.enabled) "👁" else "🚫") { card.enabled = !card.enabled; prefs.dashboardCards = allCards; rebuildGrid() }
             ).forEachIndexed { i, v ->
-                ctrl.addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                    if (i > 0) marginStart = UiFactory.dp(context, 4f)
-                })
+                ctrl.addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { if (i > 0) marginStart = UiFactory.dp(context, 4f) })
             }
             box.addView(ctrl)
         }
@@ -424,90 +452,28 @@ class DashboardController(
     }
 
     private fun smallChip(label: String, onClick: () -> Unit): TextView = TextView(context).apply {
-        text = label; textSize = 10f; setTextColor(currentTheme.textPrimary)
-        setPadding(UiFactory.dp(context, 6f), UiFactory.dp(context, 3f), UiFactory.dp(context, 6f), UiFactory.dp(context, 3f))
-        background = UiFactory.glassCardBg(context, Color.parseColor("#CC0A0E16"), currentTheme.accent, 8f, 1f)
+        text = label; textSize = 9.5f; setTextColor(currentTheme.textPrimary)
+        setPadding(UiFactory.dp(context, 6f), UiFactory.dp(context, 2f), UiFactory.dp(context, 6f), UiFactory.dp(context, 2f))
+        background = UiFactory.glassCardBg(context, Color.parseColor("#CC0A0E16"), currentTheme.accent, 7f, 1f)
         setOnClickListener { onClick() }
-    }
-
-    private fun buildWeatherContent(box: LinearLayout, t: ThemePalette) {
-        box.gravity = Gravity.CENTER
-        val w = weatherData
-        box.addView(TextView(context).apply { text = "HAVA • ${w?.city ?: prefs.prayerCity}"; textSize = 9.5f * prefs.textScale; typeface = Typeface.DEFAULT_BOLD; setTextColor(t.accent) })
-        box.addView(TextView(context).apply { text = if (w != null) "${w.emoji} ${w.tempC}°C" else "⛅ --°C"; textSize = 21f * prefs.textScale; typeface = Typeface.DEFAULT_BOLD; setTextColor(t.textPrimary) })
-        box.addView(TextView(context).apply { text = if (w != null) "${w.condition} • %${w.humidity}" else "Yükleniyor..."; textSize = 10f * prefs.textScale; setTextColor(t.textSecondary); gravity = Gravity.CENTER })
-    }
-
-    private fun buildPrayerContent(box: LinearLayout, t: ThemePalette) {
-        val p = prayerData
-        box.addView(TextView(context).apply { text = "🕌 NAMAZ VAKİTLERİ"; textSize = 9.5f * prefs.textScale; typeface = Typeface.DEFAULT_BOLD; setTextColor(t.accent); gravity = Gravity.CENTER })
-        if (p != null) {
-            val (nextName, diffStr, _) = KapturApp.instance.prayerRepo.getNextPrayerCountdown(p)
-            box.addView(TextView(context).apply {
-                text = "$nextName: $diffStr (${EzanMakams.labelFor(nextName)})"
-                textSize = 9.5f * prefs.textScale; typeface = Typeface.DEFAULT_BOLD; setTextColor(t.accentSecondary); gravity = Gravity.CENTER; maxLines = 1
-            })
-            val rows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f) }
-            for ((name, time) in p.list()) {
-                val isNext = name == nextName
-                val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-                row.addView(TextView(context).apply {
-                    text = name; textSize = 9.5f * prefs.textScale; typeface = if (isNext) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                    setTextColor(if (isNext) t.accent else t.textSecondary); layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                })
-                row.addView(TextView(context).apply { text = time; textSize = 9.5f * prefs.textScale; typeface = Typeface.DEFAULT_BOLD; setTextColor(if (isNext) t.accent else t.textPrimary) })
-                rows.addView(row)
-            }
-            box.addView(rows)
-        } else {
-            box.addView(TextView(context).apply { text = "Yükleniyor..."; textSize = 10.5f; setTextColor(t.textSecondary); gravity = Gravity.CENTER })
-        }
-    }
-
-    private fun buildSpeedContent(box: LinearLayout, t: ThemePalette) {
-        box.gravity = Gravity.CENTER
-        val sv = SpeedometerView(context).apply {
-            style = SpeedometerView.STYLE_ARC; accentColor = t.accent; secondaryColor = t.accentSecondary
-            speedKmh = currentSpeed; compass = currentCompass
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
-        }
-        miniSpeedView = sv
-        box.addView(sv)
-    }
-
-    private fun buildMapPreviewContent(box: LinearLayout, t: ThemePalette) {
-        box.gravity = Gravity.CENTER
-        box.addView(TextView(context).apply { text = "🗺️ Harita"; textSize = 13.5f * prefs.textScale; typeface = Typeface.DEFAULT_BOLD; setTextColor(t.textPrimary) })
-        box.addView(TextView(context).apply { text = currentStreet; textSize = 10f * prefs.textScale; setTextColor(t.textSecondary); maxLines = 1 })
-        val q = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, UiFactory.dp(context, 4f), 0, 0) }
-        q.addView(smallChip("🏠 Ev") { onQuickNavigate("home") })
-        q.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(UiFactory.dp(context, 5f), 1) })
-        q.addView(smallChip("🚗 Araba") { onQuickNavigate("car") })
-        box.addView(q)
     }
 
     private fun handleCardClick(id: String) {
         when (id) {
-            "tv" -> onOpenScreen(AppScreen.TV)
+            "tv" -> { activeHeroTab = "tv"; rebuildHero() }
             "iptv" -> onOpenScreen(AppScreen.IPTV)
-            "radio" -> onOpenScreen(AppScreen.RADIO)
-            "media" -> onOpenScreen(AppScreen.MEDIA)
-            "youtube" -> onOpenScreen(AppScreen.YOUTUBE)
-            "ym" -> onOpenScreen(AppScreen.YM)
+            "radio" -> { activeHeroTab = "radio"; rebuildHero() }
+            "media" -> { activeHeroTab = "media"; rebuildHero() }
+            "youtube" -> { activeHeroTab = "youtube"; rebuildHero() }
+            "ym" -> { activeHeroTab = "ym"; rebuildHero() }
             "map" -> onOpenScreen(AppScreen.MAP)
             "voice" -> onMicClick()
             "prayer" -> prayerData?.let { p ->
                 val (n, d, _) = KapturApp.instance.prayerRepo.getNextPrayerCountdown(p)
                 Toast.makeText(context, "$n: $d kaldı • ${EzanMakams.labelFor(n)}", Toast.LENGTH_LONG).show()
             }
-            "weather" -> weatherData?.let {
-                Toast.makeText(context, "${it.city}: ${it.tempC}°C ${it.condition}", Toast.LENGTH_LONG).show()
-            }
+            "weather" -> weatherData?.let { Toast.makeText(context, "${it.city}: ${it.tempC}°C ${it.condition}", Toast.LENGTH_LONG).show() }
             "speed" -> onOpenScreen(AppScreen.MAP)
         }
-    }
-
-    private fun spaceV(dpVal: Float) = View(context).apply {
-        layoutParams = LinearLayout.LayoutParams(1, UiFactory.dp(context, dpVal))
     }
 }

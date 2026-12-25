@@ -17,9 +17,17 @@
     .leaflet-control-attribution { display: none !important; }
     .leaflet-control-zoom { display: none !important; }
     .car-arrow {
-      width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;
-      filter: drop-shadow(0 0 10px rgba(40,200,240,0.85));
+      width: 46px; height: 46px; display: flex; align-items: center; justify-content: center;
+      filter: drop-shadow(0 0 10px rgba(40,200,240,0.9));
       transition: transform 0.3s linear;
+    }
+    .car-pulse {
+      position: absolute; width: 42px; height: 42px; border-radius: 50%;
+      border: 2px solid #28C8F0; animation: gpsPulse 1.8s ease-out infinite;
+    }
+    @keyframes gpsPulse {
+      0% { transform: scale(0.55); opacity: 0.95; }
+      100% { transform: scale(1.75); opacity: 0; }
     }
     .saved-pin {
       display: flex; align-items: center; justify-content: center;
@@ -67,13 +75,16 @@
     function createCarIcon(bearing) {
       return L.divIcon({
         className: '',
-        iconSize: [44, 44],
-        iconAnchor: [22, 22],
-        html: `<div class="car-arrow" style="transform: rotate(${bearing || 0}deg);">
-          <svg width="40" height="40" viewBox="0 0 40 40">
-            <circle cx="20" cy="20" r="18" fill="rgba(40,200,240,0.20)" stroke="#28C8F0" stroke-width="2"/>
-            <polygon points="20,6 31,30 20,24 9,30" fill="#28C8F0" stroke="#FFFFFF" stroke-width="1.8" stroke-linejoin="round"/>
-          </svg>
+        iconSize: [46, 46],
+        iconAnchor: [23, 23],
+        html: `<div style="position:relative;width:46px;height:46px;display:flex;align-items:center;justify-content:center;">
+          <div class="car-pulse"></div>
+          <div class="car-arrow" style="transform: rotate(${bearing || 0}deg);">
+            <svg width="38" height="38" viewBox="0 0 40 40">
+              <circle cx="20" cy="20" r="17" fill="rgba(40,200,240,0.22)" stroke="#28C8F0" stroke-width="2"/>
+              <polygon points="20,6 31,30 20,24 9,30" fill="#28C8F0" stroke="#FFFFFF" stroke-width="1.8" stroke-linejoin="round"/>
+            </svg>
+          </div>
         </div>`
       });
     }

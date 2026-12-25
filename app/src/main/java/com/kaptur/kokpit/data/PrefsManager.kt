@@ -269,6 +269,22 @@ class PrefsManager(context: Context) {
         get() = prefs.getString("last_heard_debug", "") ?: ""
         set(value) = prefs.edit().putString("last_heard_debug", value).apply()
 
+    var youtubePreferredQuality: String
+        get() = prefs.getString("yt_quality", "auto") ?: "auto"
+        set(value) = prefs.edit().putString("yt_quality", value).apply()
+
+    var appExplicitlyClosed: Boolean
+        get() = prefs.getBoolean("app_explicitly_closed", false)
+        set(value) = prefs.edit().putBoolean("app_explicitly_closed", value).apply()
+
+    var ezanOnlyWhileAppOpen: Boolean
+        get() = prefs.getBoolean("ezan_only_while_open", true)
+        set(value) = prefs.edit().putBoolean("ezan_only_while_open", value).apply()
+
+    var pauseWakeWhileMediaPlaying: Boolean
+        get() = prefs.getBoolean("pause_wake_while_media", true)
+        set(value) = prefs.edit().putBoolean("pause_wake_while_media", value).apply()
+
     var ezanMakamEnabled: Boolean
         get() = prefs.getBoolean("ezan_makam_enabled", true)
         set(value) = prefs.edit().putBoolean("ezan_makam_enabled", value).apply()

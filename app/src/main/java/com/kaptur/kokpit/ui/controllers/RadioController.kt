@@ -107,7 +107,9 @@ class RadioController(
         val search = EditText(context).apply {
             hint = "Radyo ara... (Örn: Kral, TRT)"
             setHintTextColor(theme.textSecondary)
-            setTextColor(theme.textPrimary)
+            setTextColor(Color.parseColor("#F8FAFC"))
+            highlightColor = Color.parseColor("#4428C8F0")
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
             textSize = 12f
             isSingleLine = true
             setPadding(UiFactory.dp(context, 10f), UiFactory.dp(context, 5f), UiFactory.dp(context, 10f), UiFactory.dp(context, 5f))
@@ -158,6 +160,7 @@ class RadioController(
             primaryColor = theme.accentSecondary
             secondaryColor = theme.accent
             visualizerStyle = prefs.spectrumStyle
+            getPlaybackService()?.let { attachAudioSession(it.exoPlayer.audioSessionId) }
             isAnimating = getPlaybackService()?.exoPlayer?.isPlaying == true
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
             setOnClickListener {
@@ -178,10 +181,21 @@ class RadioController(
             getPlaybackService()?.togglePlayPause()
         })
         specBtns.addView(space(5f))
-        specBtns.addView(UiFactory.pillButton(context, "〰 Stil Değiştir", theme, true) {
-            val nextName = spec.cycleStyle()
-            prefs.spectrumStyle = spec.visualizerStyle
-            spectrumTitle?.text = "✦ $nextName • Dokun Değiştir"
+        specBtns.addView(UiFactory.pillButton(context, "〰 Stil Seç (${SpectrumView.STYLE_COUNT})", theme, true) {
+            val names = SpectrumView.ALL_NAMES.toTypedArray()
+            val dlg = android.app.AlertDialog.Builder(context)
+                .setTitle("Winamp / MilkDrop Görsel Stili")
+                .setSingleChoiceItems(names, spec.visualizerStyle) { d, which ->
+                    spec.visualizerStyle = which
+                    prefs.spectrumStyle = which
+                    spectrumTitle?.text = "✦ ${SpectrumView.styleName(which)} • Dokun Değiştir"
+                    d.dismiss()
+                }
+                .show()
+            dlg.window?.setBackgroundDrawable(
+                UiFactory.glassCardBg(context, Color.parseColor("#F2101622"), theme.accent, 18f, 1.5f)
+            )
+            dlg.findViewById<TextView>(android.R.id.title)?.setTextColor(theme.accent)
         })
         center.addView(specBtns)
         body.addView(center)

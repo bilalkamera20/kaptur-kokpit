@@ -6,21 +6,33 @@
         <item name="android:navigationBarColor">@color/bg_obsidian</item>
         <item name="colorPrimary">@color/accent_gold</item>
         <item name="colorSecondary">@color/accent_cyan</item>
+        <item name="colorSurface">#121722</item>
+        <item name="colorOnSurface">#F5F7FC</item>
+        <item name="android:colorBackground">#080B10</item>
+        <item name="android:colorBackgroundFloating">#141B29</item>
+        <item name="android:popupBackground">#141B29</item>
+        <item name="android:editTextColor">#F5F7FC</item>
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="android:textColorHint">#8595AE</item>
+        <item name="android:autofilledHighlight">@color/autofill_highlight</item>
         <item name="android:alertDialogTheme">@style/Theme.KapturKokpit.Dialog</item>
         <item name="alertDialogTheme">@style/Theme.KapturKokpit.Dialog</item>
         <item name="android:windowFullscreen">true</item>
     </style>
 
     <style name="Theme.KapturKokpit.Dialog" parent="Theme.MaterialComponents.Dialog.Alert">
-        <item name="android:background">@color/bg_surface</item>
-        <item name="android:windowBackground">@color/bg_surface</item>
+        <item name="android:background">#101622</item>
+        <item name="android:windowBackground">#101622</item>
+        <item name="colorSurface">#101622</item>
+        <item name="colorOnSurface">#F5F7FC</item>
+        <item name="android:colorBackgroundFloating">#101622</item>
         <item name="colorPrimary">@color/accent_gold</item>
         <item name="colorAccent">@color/accent_cyan</item>
         <item name="android:textColorPrimary">#F5F7FC</item>
         <item name="android:textColorSecondary">#B0BDD4</item>
         <item name="android:editTextColor">#F5F7FC</item>
-        <item name="android:textColorHint">#7E8DA6</item>
+        <item name="android:textColorHint">#8595AE</item>
+        <item name="android:autofilledHighlight">@color/autofill_highlight</item>
     </style>
 </resources>
