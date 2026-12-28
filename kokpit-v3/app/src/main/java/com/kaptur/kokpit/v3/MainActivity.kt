@@ -90,7 +90,7 @@ private fun KapturDashboard(context: Context) {
                     }
                 } else {
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        NavigationRail(navItems, page, { page = it; if (it == "Ayarlar") showSettings = true }, Modifier.width(57.dp).fillMaxHeight())
+                        NavigationRail(navItems, page, { page = it; if (it == "Ayarlar") showSettings = true; if (it == "Radyo" || it == "TV") showRadio = true; if (it == "Sesli Asistan") showAssistant = true }, Modifier.width(57.dp).fillMaxHeight())
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             HeroPanel("MEDYA GÖSTERİM ALANI", Modifier.weight(1f)) {
                                 Text("🚘", fontSize = 54.sp)
@@ -141,7 +141,7 @@ private fun KapturDashboard(context: Context) {
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1.5f)) { Text("▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮", color = Gold, fontSize = 11.sp); Text("0     40     80    120    160    200    240", color = Color.LightGray, fontSize = 8.sp) }
         Spacer(Modifier.width(8.dp))
-        Column(horizontalAlignment = Alignment.End) { Text("21:22:34", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold); Text("28 Aralık Pazartesi", color = Color.LightGray, fontSize = 9.sp) }
+        Column(horizontalAlignment = Alignment.End) { Text(clock, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold); Text(SimpleDateFormat("d MMMM EEEE", Locale("tr", "TR")).format(Date()), color = Color.LightGray, fontSize = 9.sp) }
     }
 }
 
