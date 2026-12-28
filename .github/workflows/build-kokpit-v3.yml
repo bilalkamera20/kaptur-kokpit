@@ -6,6 +6,9 @@ on:
       - "kokpit-v3/**"
       - ".github/workflows/build-kokpit-v3.yml"
   workflow_dispatch:
+concurrency:
+  group: kaptur-kokpit-v3-build
+  cancel-in-progress: true
 jobs:
   android:
     runs-on: ubuntu-latest
