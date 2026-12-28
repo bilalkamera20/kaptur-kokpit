@@ -47,12 +47,13 @@ private fun KapturDashboard(context: Context) {
     var city by remember { mutableStateOf(prefs.getString("city", "Denizli") ?: "Denizli") }
     var api by remember { mutableStateOf(prefs.getString("gemini_key", "") ?: "") }
     var voice by remember { mutableStateOf(prefs.getString("voice", "Kadın") ?: "Kadın") }
-    var source by remember { mutableStateOf(prefs.getString("tv_source", "https://all.api.radio-browser.info/m3u/stations/search?countrycode=TR&order=votes&reverse=true&hidebroken=true&limit=950") ?: "") }
+    var source by remember { mutableStateOf(prefs.getString("radio_source", "https://all.api.radio-browser.info/m3u/stations/search?countrycode=TR&order=votes&reverse=true&hidebroken=true&limit=950") ?: "") }
+    var iptvSource by remember { mutableStateOf(prefs.getString("iptv_source", "") ?: "") }
     var page by remember { mutableStateOf("Ana Menü") }
     var clock by remember { mutableStateOf(SimpleDateFormat("HH:mm:ss", Locale("tr", "TR")).format(Date())) }
     LaunchedEffect(Unit) { while (true) { clock = SimpleDateFormat("HH:mm:ss", Locale("tr", "TR")).format(Date()); delay(1000) } }
     var showSettings by remember { mutableStateOf(false) }
-    var showRadio by remember { mutableStateOf(false) }
+    var showRadio by remember { mutableStateOf(false) }\n    var showIptv by remember { mutableStateOf(false) }
     var showAssistant by remember { mutableStateOf(false) }
     var showCityInfo by remember { mutableStateOf(false) }
     val cfg = LocalConfiguration.current
@@ -75,7 +76,7 @@ private fun KapturDashboard(context: Context) {
                 Spacer(Modifier.height(6.dp))
                 if (landscape) {
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        NavigationRail(navItems, page, { page = it; if (it == "Ayarlar") showSettings = true; if (it == "Radyo" || it == "TV") showRadio = true; if (it == "Sesli Asistan") showAssistant = true; if (it == "Navigasyon") openExternal(context, "Navigasyon", city); if (it == "YouTube") openExternal(context, "YouTube", city); if (it == "YouTube Müzik") openExternal(context, "YouTube Müzik", city) }, Modifier.width(65.dp).fillMaxHeight())
+                        NavigationRail(navItems, page, { page = it; if (it == "Ayarlar") showSettings = true; if (it == "Radyo") showRadio = true; if (it == "TV" || it == "IPTV") showIptv = true; if (it == "Sesli Asistan") showAssistant = true; if (it == "Navigasyon") openExternal(context, "Navigasyon", city); if (it == "YouTube") openExternal(context, "YouTube", city); if (it == "YouTube Müzik") openExternal(context, "YouTube Müzik", city) }, Modifier.width(65.dp).fillMaxHeight())
                         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                 HeroPanel("MEDYA GÖSTERİM ALANI", Modifier.weight(1f)) {
@@ -89,7 +90,7 @@ private fun KapturDashboard(context: Context) {
                                     Text("Yol tarifi ve harita", color = Color.LightGray)
                                 }
                             }
-                            TileGrid(tiles, landscape = true) { page = it; if (it == "Radyo" || it == "TV") showRadio = true; if (it == "Hava Durumu" || it == "Namaz Vakitleri") showCityInfo = true; if (it == "Sesli Asistan") showAssistant = true; if (it == "Navigasyon") openExternal(context, "Navigasyon", city); if (it == "YouTube") openExternal(context, "YouTube", city); if (it == "YouTube Müzik") openExternal(context, "YouTube Müzik", city) }
+                            TileGrid(tiles, landscape = true) { page = it; if (it == "Radyo") showRadio = true; if (it == "TV" || it == "IPTV") showIptv = true; if (it == "Hava Durumu" || it == "Namaz Vakitleri") showCityInfo = true; if (it == "Sesli Asistan") showAssistant = true; if (it == "Navigasyon") openExternal(context, "Navigasyon", city); if (it == "YouTube") openExternal(context, "YouTube", city); if (it == "YouTube Müzik") openExternal(context, "YouTube Müzik", city) }
                         }
                     }
                 } else {
@@ -114,7 +115,8 @@ private fun KapturDashboard(context: Context) {
             }
         }
     }
-    if (showRadio) RadioDialog(context, source) { showRadio = false }
+    if (showRadio) RadioDialog(context, source, "RADYO • TÜRKİYE") { showRadio = false }
+    if (showIptv) RadioDialog(context, iptvSource, "IPTV • CANLI YAYIN") { showIptv = false }
     if (showAssistant) AssistantDialog(context, api, voice, user) { showAssistant = false }
     if (showCityInfo) CityInfoDialog(city) { showCityInfo = false }
     if (showSettings) Dialog(onDismissRequest = { showSettings = false }) {
@@ -129,7 +131,8 @@ private fun KapturDashboard(context: Context) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("Kadın", "Erkek").forEach { v -> FilterChip(selected = voice == v, onClick = { voice = v; prefs.edit().putString("voice", v).apply() }, label = { Text(v) }) }
                 }
-                SettingField("TV / Radyo M3U kaynağı", source) { source = it; prefs.edit().putString("tv_source", it).apply() }
+                SettingField("Radyo M3U kaynağı", source) { source = it; prefs.edit().putString("radio_source", it).apply() }
+                SettingField("IPTV M3U / M3U8 adresi", iptvSource) { iptvSource = it; prefs.edit().putString("iptv_source", it).apply() }
                 Text("Ekran yönü: Sistem / Otomatik", color = Color.LightGray)
                 Button(onClick = { showSettings = false }, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)) { Text("Kaydet ve Kapat") }
             }
