@@ -155,7 +155,7 @@ private fun KapturDashboard(context: Context, speedKmh: Float) {
     }
     if (showRadio) RadioDialog(context, source, "RADYO • TÜRKİYE") { showRadio = false }
     if (showIptv) IptvDialog(context, iptvSource) { showIptv = false }
-    if (showAssistant) AssistantDialog(context, api, voice, user) { showAssistant = false }
+    if (showAssistant) AssistantDialog(context, api, voice, user, onOpenYouTube = { command -> webMediaQuery = command; showWebMedia = true }) { showAssistant = false }
     if (showCityInfo) CityInfoDialog(city) { showCityInfo = false }
     if (showWebMedia) WebMediaDialog(initialQuery = webMediaQuery, onClose = { showWebMedia = false })
     if (showSettings) Dialog(onDismissRequest = { showSettings = false }) {
