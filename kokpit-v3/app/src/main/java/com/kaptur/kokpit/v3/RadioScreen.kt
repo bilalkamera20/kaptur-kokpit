@@ -19,6 +19,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.ui.PlayerView
 import androidx.media3.common.MediaItem
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -46,7 +48,7 @@ internal suspend fun loadRadioStations(source: String): List<RadioStation> = wit
 
 @Composable
 internal fun RadioDialog(context: Context, source: String, title: String = "RADYO • TÜRKİYE", onClose: () -> Unit) {
-    val player = remember { ExoPlayer.Builder(context).build() }
+    val player = remember { ExoPlayer.Builder(context).build().apply { setHandleAudioBecomingNoisy(true); setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true) } }
     var stations by remember { mutableStateOf<List<RadioStation>>(emptyList()) }
     var playing by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -74,7 +76,12 @@ internal fun RadioDialog(context: Context, source: String, title: String = "RADY
                     else -> LazyColumn(Modifier.weight(1f, fill = false)) {
                         items(stations) { station ->
                             Row(Modifier.fillMaxWidth().clickable {
-                                player.setMediaItem(MediaItem.fromUri(station.stream))
+                                val mediaItem = MediaItem.Builder().setUri(station.stream).apply {
+                                    if (station.stream.substringBefore('?').endsWith(".m3u8", ignoreCase = true)) {
+                                        setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
+                                    }
+                                }.build()
+                                player.setMediaItem(mediaItem)
                                 player.prepare()
                                 player.play()
                                 playing = station.name
@@ -95,7 +102,7 @@ internal fun RadioDialog(context: Context, source: String, title: String = "RADY
 
 @Composable
 internal fun IptvDialog(context: Context, source: String, onClose: () -> Unit) {
-    val player = remember { ExoPlayer.Builder(context).build() }
+    val player = remember { ExoPlayer.Builder(context).build().apply { setHandleAudioBecomingNoisy(true); setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true) } }
     var stations by remember { mutableStateOf<List<RadioStation>>(emptyList()) }
     var playing by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -129,7 +136,12 @@ internal fun IptvDialog(context: Context, source: String, onClose: () -> Unit) {
                     else -> LazyColumn(Modifier.weight(1f, fill = false)) {
                         items(stations) { station ->
                             Row(Modifier.fillMaxWidth().clickable {
-                                player.setMediaItem(MediaItem.fromUri(station.stream))
+                                val mediaItem = MediaItem.Builder().setUri(station.stream).apply {
+                                    if (station.stream.substringBefore('?').endsWith(".m3u8", ignoreCase = true)) {
+                                        setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
+                                    }
+                                }.build()
+                                player.setMediaItem(mediaItem)
                                 player.prepare()
                                 player.play()
                                 playing = station.name
