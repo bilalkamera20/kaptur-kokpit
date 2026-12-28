@@ -61,7 +61,9 @@ class MainActivity : ComponentActivity() {
         try {
             val manager = getSystemService(LOCATION_SERVICE) as LocationManager
             speedLocationManager = manager
-            val provider = if (manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) LocationManager.GPS_PROVIDER else LocationManager.NETWORK_PROVIDER
+            val hasFine = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            val preferred = if (hasFine) LocationManager.GPS_PROVIDER else LocationManager.NETWORK_PROVIDER
+            val provider = if (manager.isProviderEnabled(preferred)) preferred else LocationManager.NETWORK_PROVIDER
             manager.getLastKnownLocation(provider)?.let { speedListener.onLocationChanged(it) }
             manager.requestLocationUpdates(provider, 1000L, 0f, speedListener)
         } catch (_: Exception) { speedKmh = 0f }
@@ -113,12 +115,12 @@ private fun KapturDashboard(context: Context, speedKmh: Float) {
                         NavigationRail(navItems, page, { page = it; if (it == "Ayarlar") showSettings = true; if (it == "Radyo") showRadio = true; if (it == "TV" || it == "IPTV") showIptv = true; if (it == "Sesli Asistan") showAssistant = true; if (it == "Navigasyon") openExternal(context, "Navigasyon", city); if (it == "YouTube") openExternal(context, "YouTube", city); if (it == "YouTube Müzik") openExternal(context, "YouTube Müzik", city) }, Modifier.width(65.dp).fillMaxHeight())
                         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                HeroPanel("MEDYA GÖSTERİM ALANI", Modifier.weight(1f)) {
+                                HeroPanel("MEDYA GÖSTERİM ALANI", Modifier.weight(1f), speedKmh) {
                                     Text("🚘", fontSize = 64.sp)
                                     Text("RADYO  •  89.5 MHz", color = GoldBright, fontWeight = FontWeight.Bold)
                                     Text("◀     Ⅱ     ▶", color = Color.White, fontSize = 22.sp)
                                 }
-                                HeroPanel("NAVİGASYON", Modifier.weight(1f)) {
+                                HeroPanel("NAVİGASYON", Modifier.weight(1f), speedKmh) {
                                     Text("🧭", fontSize = 60.sp)
                                     Text("Navigasyon", fontSize = 27.sp, fontWeight = FontWeight.Bold)
                                     Text("Yol tarifi ve harita", color = Color.LightGray)
@@ -131,12 +133,12 @@ private fun KapturDashboard(context: Context, speedKmh: Float) {
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         NavigationRail(navItems, page, { page = it; if (it == "Ayarlar") showSettings = true; if (it == "Radyo") showRadio = true; if (it == "TV" || it == "IPTV") showIptv = true; if (it == "Sesli Asistan") showAssistant = true; if (it == "Navigasyon") openExternal(context, "Navigasyon", city); if (it == "YouTube") openExternal(context, "YouTube", city); if (it == "YouTube Müzik") openExternal(context, "YouTube Müzik", city) }, Modifier.width(57.dp).fillMaxHeight())
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                            HeroPanel("MEDYA GÖSTERİM ALANI", Modifier.weight(1f)) {
+                            HeroPanel("MEDYA GÖSTERİM ALANI", Modifier.weight(1f), speedKmh) {
                                 Text("🚘", fontSize = 54.sp)
                                 Text("RADYO  •  89.5 MHz", color = GoldBright, fontWeight = FontWeight.Bold)
                                 Text("◀     Ⅱ     ▶", color = Color.White, fontSize = 20.sp)
                             }
-                            HeroPanel("NAVİGASYON", Modifier.weight(1f)) {
+                            HeroPanel("NAVİGASYON", Modifier.weight(1f), speedKmh) {
                                 Text("🧭", fontSize = 54.sp)
                                 Text("Navigasyon", fontSize = 24.sp, fontWeight = FontWeight.Bold)
                                 Text("Harita ve rota", color = Color.LightGray)
@@ -218,11 +220,11 @@ private fun KapturDashboard(context: Context, speedKmh: Float) {
     }
 }
 
-@Composable private fun HeroPanel(title: String, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+@Composable private fun HeroPanel(title: String, modifier: Modifier, speedKmh: Float, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.border(2.dp, Gold, RoundedCornerShape(17.dp)).background(Brush.linearGradient(listOf(Color(0xFF18223B), Color(0xFF17100A), Color.Black)), RoundedCornerShape(17.dp)).padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
         Text(title, color = GoldBright, fontWeight = FontWeight.Black, fontSize = 17.sp, textAlign = TextAlign.Center)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { content() } }
-        Text("0 km/h", color = GoldBright, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text("${speedKmh.toInt()} km/h", color = GoldBright, fontWeight = FontWeight.Bold, fontSize = 15.sp)
     }
 }
 
