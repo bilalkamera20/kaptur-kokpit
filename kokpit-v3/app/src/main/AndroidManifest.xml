@@ -12,6 +12,7 @@
         </activity>
         <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
         <service android:name=".car.KapturCarService" android:exported="true">
+            <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="1" />
             <intent-filter><action android:name="androidx.car.app.CarAppService"/></intent-filter>
         </service>
     </application>
