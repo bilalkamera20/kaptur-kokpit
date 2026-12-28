@@ -16,6 +16,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.ui.PlayerView
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.Dispatchers
@@ -85,6 +87,62 @@ internal fun RadioDialog(context: Context, source: String, title: String = "RADY
                     }
                 }
                 Text("${stations.size} istasyon", color = Color.LightGray, fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+
+@Composable
+internal fun IptvDialog(context: Context, source: String, onClose: () -> Unit) {
+    val player = remember { ExoPlayer.Builder(context).build() }
+    var stations by remember { mutableStateOf<List<RadioStation>>(emptyList()) }
+    var playing by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(source) {
+        loading = true
+        error = null
+        try {
+            if (source.isBlank()) error = "Ayarlar bölümünden IPTV M3U / M3U8 adresi girin."
+            else {
+                stations = loadRadioStations(source)
+                if (stations.isEmpty()) error = "IPTV listesinde kanal bulunamadı."
+            }
+        } catch (e: Exception) { error = "IPTV listesi alınamadı: ${e.localizedMessage ?: "Bağlantı hatası"}" }
+        loading = false
+    }
+    DisposableEffect(player) { onDispose { player.release() } }
+    Dialog(onDismissRequest = onClose) {
+        Surface(color = Color(0xFF17110B), shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFB653))) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 680.dp).padding(12.dp)) {
+                Text("IPTV • CANLI YAYIN", color = Color(0xFFFFD078), fontSize = 20.sp)
+                Text(playing ?: "Bir kanal seçin", color = Color.White, fontSize = 13.sp)
+                AndroidView(
+                    factory = { view -> PlayerView(view).apply { this.player = player; useController = true } },
+                    update = { it.player = player },
+                    modifier = Modifier.fillMaxWidth().height(210.dp)
+                )
+                when {
+                    loading -> CircularProgressIndicator(color = Color(0xFFFFB653))
+                    error != null -> Text(error!!, color = Color(0xFFFFB0A0))
+                    else -> LazyColumn(Modifier.weight(1f, fill = false)) {
+                        items(stations) { station ->
+                            Row(Modifier.fillMaxWidth().clickable {
+                                player.setMediaItem(MediaItem.fromUri(station.stream))
+                                player.prepare()
+                                player.play()
+                                playing = station.name
+                            }.padding(vertical = 9.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(station.name, color = Color.White, modifier = Modifier.weight(1f))
+                                Icon(Icons.Filled.PlayArrow, null, tint = Color(0xFFFFB653))
+                            }
+                            HorizontalDivider(color = Color(0xFF49331D))
+                        }
+                    }
+                }
+                Text("${stations.size} kanal", color = Color.LightGray, fontSize = 11.sp)
+                TextButton(onClick = { player.stop(); onClose() }) { Text("Kapat") }
             }
         }
     }
