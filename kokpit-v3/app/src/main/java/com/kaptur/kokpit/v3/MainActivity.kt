@@ -182,7 +182,7 @@ private fun KapturDashboard(context: Context, speedKmh: Float) {
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) { Text(brand, color = GoldBright, fontWeight = FontWeight.Black, fontSize = 18.sp); Text("Kokpit", color = Color.White, fontSize = 11.sp) }
         Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(speedKmh.toInt().toString(), color = Color(0xFF59BFFF), fontSize = 23.sp, fontWeight = FontWeight.Black); Text("km/h", color = Color(0xFF59BFFF), fontSize = 9.sp) }
-        SpeedDial(Modifier.size(43.dp))
+        SpeedDial(speedKmh, Modifier.size(43.dp))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1.5f)) { Text("▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮", color = Gold, fontSize = 11.sp); Text("0     40     80    120    160    200    240", color = Color.LightGray, fontSize = 8.sp) }
         Spacer(Modifier.width(8.dp))
@@ -191,7 +191,7 @@ private fun KapturDashboard(context: Context, speedKmh: Float) {
 }
 
 
-@Composable private fun SpeedDial(modifier: Modifier = Modifier) {
+@Composable private fun SpeedDial(speedKmh: Float, modifier: Modifier = Modifier) {
     Canvas(modifier) {
         val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
         drawArc(Gold, 135f, 270f, false, style = Stroke(size.minDimension * 0.09f))
@@ -203,6 +203,14 @@ private fun KapturDashboard(context: Context, speedKmh: Float) {
                 androidx.compose.ui.geometry.Offset(center.x + kotlin.math.cos(angle).toFloat() * inner, center.y + kotlin.math.sin(angle).toFloat() * inner),
                 androidx.compose.ui.geometry.Offset(center.x + kotlin.math.cos(angle).toFloat() * outer, center.y + kotlin.math.sin(angle).toFloat() * outer), 1.1f)
         }
+        val speedRatio = (speedKmh / 240f).coerceIn(0f, 1f)
+        val needleAngle = Math.toRadians(135.0 + speedRatio * 270.0)
+        val needleLength = size.minDimension * 0.34f
+        val needleEnd = androidx.compose.ui.geometry.Offset(
+            center.x + kotlin.math.cos(needleAngle).toFloat() * needleLength,
+            center.y + kotlin.math.sin(needleAngle).toFloat() * needleLength
+        )
+        drawLine(Color(0xFFFF5B4D), center, needleEnd, size.minDimension * 0.045f)
         drawCircle(GoldBright, size.minDimension * 0.06f, center)
     }
 }
