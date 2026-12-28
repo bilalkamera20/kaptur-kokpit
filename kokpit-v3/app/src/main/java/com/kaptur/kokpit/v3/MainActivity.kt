@@ -7,6 +7,7 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -39,6 +40,9 @@ private val Panel = Color(0xFF180B10)
 class MainActivity : ComponentActivity() {
     var speedKmh by mutableFloatStateOf(0f)
     private var speedLocationManager: LocationManager? = null
+    private val locationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result.values.any { it }) startSpeedUpdates()
+    }
     private val speedListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             speedKmh = if (location.hasSpeed()) (location.speed * 3.6f).coerceAtLeast(0f) else 0f
@@ -50,11 +54,7 @@ class MainActivity : ComponentActivity() {
         setContent { KapturDashboard(this, speedKmh) }
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) startSpeedUpdates()
-        else requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 42)
-    }
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 42 && grantResults.any { it == PackageManager.PERMISSION_GRANTED }) startSpeedUpdates()
+        else locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
     }
     @Suppress("MissingPermission")
     private fun startSpeedUpdates() {
