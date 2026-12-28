@@ -152,7 +152,7 @@ private fun KapturDashboard(context: Context, speedKmh: Float) {
         }
     }
     if (showRadio) RadioDialog(context, source, "RADYO • TÜRKİYE") { showRadio = false }
-    if (showIptv) RadioDialog(context, iptvSource, "IPTV • CANLI YAYIN") { showIptv = false }
+    if (showIptv) IptvDialog(context, iptvSource) { showIptv = false }
     if (showAssistant) AssistantDialog(context, api, voice, user) { showAssistant = false }
     if (showCityInfo) CityInfoDialog(city) { showCityInfo = false }
     if (showSettings) Dialog(onDismissRequest = { showSettings = false }) {
