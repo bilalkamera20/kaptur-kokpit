@@ -1,6 +1,11 @@
 package com.kaptur.kokpit.v3
 
 import android.os.Bundle
+import android.Manifest
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.*
@@ -32,15 +37,43 @@ private val Ink = Color(0xFF080706)
 private val Panel = Color(0xFF15110D)
 
 class MainActivity : ComponentActivity() {
+    var speedKmh by mutableFloatStateOf(0f)
+    private var speedLocationManager: LocationManager? = null
+    private val speedListener = object : LocationListener {
+        override fun onLocationChanged(location: Location) {
+            speedKmh = if (location.hasSpeed()) (location.speed * 3.6f).coerceAtLeast(0f) else 0f
+        }
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.decorView.systemUiVisibility = 5894 or 1024 or 512
-        setContent { KapturDashboard(this) }
+        setContent { KapturDashboard(this, speedKmh) }
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) startSpeedUpdates()
+        else requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 42)
+    }
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 42 && grantResults.any { it == PackageManager.PERMISSION_GRANTED }) startSpeedUpdates()
+    }
+    @Suppress("MissingPermission")
+    private fun startSpeedUpdates() {
+        try {
+            val manager = getSystemService(LOCATION_SERVICE) as LocationManager
+            speedLocationManager = manager
+            val provider = if (manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) LocationManager.GPS_PROVIDER else LocationManager.NETWORK_PROVIDER
+            manager.getLastKnownLocation(provider)?.let { speedListener.onLocationChanged(it) }
+            manager.requestLocationUpdates(provider, 1000L, 0f, speedListener)
+        } catch (_: Exception) { speedKmh = 0f }
+    }
+    override fun onDestroy() {
+        speedLocationManager?.removeUpdates(speedListener)
+        super.onDestroy()
     }
 }
 
 @Composable
-private fun KapturDashboard(context: Context) {
+private fun KapturDashboard(context: Context, speedKmh: Float) {
     val prefs = remember { context.getSharedPreferences("cockpit", Context.MODE_PRIVATE) }
     var user by remember { mutableStateOf(prefs.getString("user", "") ?: "") }
     var brand by remember { mutableStateOf(prefs.getString("brand", "KAPTUR") ?: "KAPTUR") }
@@ -73,7 +106,7 @@ private fun KapturDashboard(context: Context) {
     MaterialTheme(colorScheme = darkColorScheme(primary = Gold, background = Ink, surface = Panel)) {
         Box(Modifier.fillMaxSize().background(Ink).padding(5.dp)) {
             Column(Modifier.fillMaxSize()) {
-                Header(brand, clock, user)
+                Header(brand, clock, user, speedKmh)
                 Spacer(Modifier.height(6.dp))
                 if (landscape) {
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -141,12 +174,12 @@ private fun KapturDashboard(context: Context) {
     }
 }
 
-@Composable private fun Header(brand: String, clock: String, user: String) {
+@Composable private fun Header(brand: String, clock: String, user: String, speedKmh: Float) {
     Row(Modifier.fillMaxWidth().height(55.dp).border(1.dp, Gold, RoundedCornerShape(12.dp)).background(Panel, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("✦", color = GoldBright, fontSize = 27.sp, fontWeight = FontWeight.Black)
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) { Text(brand, color = GoldBright, fontWeight = FontWeight.Black, fontSize = 18.sp); Text("Kokpit", color = Color.White, fontSize = 11.sp) }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("0", color = Color(0xFF59BFFF), fontSize = 23.sp, fontWeight = FontWeight.Black); Text("km/h", color = Color(0xFF59BFFF), fontSize = 9.sp) }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) { Text(speedKmh.toInt().toString(), color = Color(0xFF59BFFF), fontSize = 23.sp, fontWeight = FontWeight.Black); Text("km/h", color = Color(0xFF59BFFF), fontSize = 9.sp) }
         SpeedDial(Modifier.size(43.dp))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1.5f)) { Text("▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮", color = Gold, fontSize = 11.sp); Text("0     40     80    120    160    200    240", color = Color.LightGray, fontSize = 8.sp) }
