@@ -259,7 +259,24 @@ private fun KapturDashboard(context: Context, speedKmh: Float) {
 }
 
 @Composable private fun SettingField(label: String, value: String, onChange: (String) -> Unit) {
-    OutlinedTextField(value = value, onValueChange = onChange, label = { Text(label) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label, color = GoldBright) },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = Color.White,
+            unfocusedTextColor = Color.White,
+            focusedLabelColor = GoldBright,
+            unfocusedLabelColor = Color(0xFFD6C8CC),
+            cursorColor = GoldBright,
+            focusedBorderColor = GoldBright,
+            unfocusedBorderColor = Color(0xFFB58A94),
+            focusedContainerColor = Color(0xFF30232A),
+            unfocusedContainerColor = Color(0xFF30232A)
+        )
+    )
 }
 
 
