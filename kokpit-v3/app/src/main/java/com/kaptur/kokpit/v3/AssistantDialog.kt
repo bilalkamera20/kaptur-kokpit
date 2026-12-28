@@ -69,10 +69,9 @@ internal fun AssistantDialog(context: Context, apiKey: String, voiceGender: Stri
     val scope = rememberCoroutineScope()
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
     DisposableEffect(context, voiceGender) {
-        val engine = TextToSpeech(context) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                engineLocale(engine = tts, gender = voiceGender)
-            }
+        lateinit var engine: TextToSpeech
+        engine = TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) engineLocale(engine, voiceGender)
         }
         tts = engine
         onDispose { engine.stop(); engine.shutdown(); tts = null }
