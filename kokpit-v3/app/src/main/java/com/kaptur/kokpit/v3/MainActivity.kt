@@ -31,10 +31,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 
-private val Gold = Color(0xFFFFB653)
-private val GoldBright = Color(0xFFFFD078)
-private val Ink = Color(0xFF080706)
-private val Panel = Color(0xFF15110D)
+private val Gold = Color(0xFFFF3347)
+private val GoldBright = Color(0xFFFF6675)
+private val Ink = Color(0xFF080609)
+private val Panel = Color(0xFF180B10)
 
 class MainActivity : ComponentActivity() {
     var speedKmh by mutableFloatStateOf(0f)
@@ -92,6 +92,8 @@ private fun KapturDashboard(context: Context, speedKmh: Float) {
     var showIptv by remember { mutableStateOf(false) }
     var showAssistant by remember { mutableStateOf(false) }
     var showCityInfo by remember { mutableStateOf(false) }
+    var showWebMedia by remember { mutableStateOf(false) }
+    var webMediaQuery by remember { mutableStateOf("") }
     val cfg = LocalConfiguration.current
     val landscape = cfg.screenWidthDp > cfg.screenHeightDp
     val navItems = listOf("Ana Menü", "Radyo", "TV", "Navigasyon", "Medya", "Ayarlar", "Sesli Asistan")
@@ -112,7 +114,7 @@ private fun KapturDashboard(context: Context, speedKmh: Float) {
                 Spacer(Modifier.height(6.dp))
                 if (landscape) {
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        NavigationRail(navItems, page, { page = it; if (it == "Ayarlar") showSettings = true; if (it == "Radyo") showRadio = true; if (it == "TV" || it == "IPTV") showIptv = true; if (it == "Sesli Asistan") showAssistant = true; if (it == "Navigasyon") openExternal(context, "Navigasyon", city); if (it == "YouTube") openExternal(context, "YouTube", city); if (it == "YouTube Müzik") openExternal(context, "YouTube Müzik", city) }, Modifier.width(65.dp).fillMaxHeight())
+                        NavigationRail(navItems, page, { page = it; if (it == "Ayarlar") showSettings = true; if (it == "Radyo") showRadio = true; if (it == "TV" || it == "IPTV") showIptv = true; if (it == "Sesli Asistan") showAssistant = true; if (it == "Navigasyon") openExternal(context, "Navigasyon", city); if (it == "YouTube") { webMediaQuery = ""; showWebMedia = true }; if (it == "YouTube Müzik") { webMediaQuery = "music"; showWebMedia = true } }, Modifier.width(65.dp).fillMaxHeight())
                         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                 HeroPanel("MEDYA GÖSTERİM ALANI", Modifier.weight(1f), speedKmh) {
@@ -155,6 +157,7 @@ private fun KapturDashboard(context: Context, speedKmh: Float) {
     if (showIptv) IptvDialog(context, iptvSource) { showIptv = false }
     if (showAssistant) AssistantDialog(context, api, voice, user) { showAssistant = false }
     if (showCityInfo) CityInfoDialog(city) { showCityInfo = false }
+    if (showWebMedia) WebMediaDialog(initialQuery = webMediaQuery, onClose = { showWebMedia = false })
     if (showSettings) Dialog(onDismissRequest = { showSettings = false }) {
         Surface(color = Panel, shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, Gold)) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -229,7 +232,7 @@ private fun KapturDashboard(context: Context, speedKmh: Float) {
 }
 
 @Composable private fun HeroPanel(title: String, modifier: Modifier, speedKmh: Float, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.border(2.dp, Gold, RoundedCornerShape(17.dp)).background(Brush.linearGradient(listOf(Color(0xFF18223B), Color(0xFF17100A), Color.Black)), RoundedCornerShape(17.dp)).padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
+    Column(modifier.border(2.dp, Gold, RoundedCornerShape(17.dp)).background(Brush.linearGradient(listOf(Color(0xFF3A101A), Color(0xFF190A10), Color.Black)), RoundedCornerShape(17.dp)).padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
         Text(title, color = GoldBright, fontWeight = FontWeight.Black, fontSize = 17.sp, textAlign = TextAlign.Center)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { content() } }
         Text("${speedKmh.toInt()} km/h", color = GoldBright, fontWeight = FontWeight.Bold, fontSize = 15.sp)
