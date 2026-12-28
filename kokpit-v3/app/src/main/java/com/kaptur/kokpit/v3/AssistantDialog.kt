@@ -60,7 +60,7 @@ private suspend fun askGemini(apiKey: String, prompt: String): String = withCont
 }
 
 @Composable
-internal fun AssistantDialog(context: Context, apiKey: String, voiceGender: String, userName: String, onClose: () -> Unit) {
+internal fun AssistantDialog(context: Context, apiKey: String, voiceGender: String, userName: String, onOpenYouTube: (String) -> Unit, onClose: () -> Unit) {
     var prompt by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf(if (userName.isBlank()) "Merhaba, ben Kaptur asistanın. Sana nasıl yardımcı olabilirim?" else "Merhaba $userName, ben Kaptur asistanın. Sana nasıl yardımcı olabilirim?") }
     var busy by remember { mutableStateOf(false) }
@@ -105,6 +105,22 @@ internal fun AssistantDialog(context: Context, apiKey: String, voiceGender: Stri
         if (question.isBlank() || busy) return
         busy = true
         speechError = null
+        val lower = question.lowercase(Locale("tr", "TR"))
+        val youtubeCommand = lower.contains("youtube") || lower.contains("youtube music") || lower.contains("youtube müzik")
+        if (youtubeCommand) {
+            val music = lower.contains("youtube music") || lower.contains("youtube müzik")
+            val searchText = question
+                .replace(Regex("(?i)youtube\\s*müzik|youtube\\s*music|youtube"), "")
+                .replace(Regex("(?i)\\bara\\b|\\baç\\b|\\bçal\\b|\\boynat\\b"), "")
+                .trim()
+            if (searchText.isNotBlank()) {
+                onOpenYouTube((if (music) "music:" else "video:") + searchText)
+                answer = "$searchText için YouTube araması açılıyor."
+                tts?.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "kaptur-answer")
+                busy = false
+                return
+            }
+        }
         scope.launch {
             try {
                 val result = askGemini(apiKey, question)
@@ -115,9 +131,9 @@ internal fun AssistantDialog(context: Context, apiKey: String, voiceGender: Stri
         }
     }
     Dialog(onDismissRequest = onClose) {
-        Surface(color = Color(0xFF17110B), shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFB653))) {
+        Surface(color = Color(0xFF180B10), shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFF3347))) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("KAPTUR • GEMINI ASİSTAN", color = Color(0xFFFFD078), fontSize = 19.sp)
+                Text("KAPTUR • GEMINI ASİSTAN", color = Color(0xFFFF6675), fontSize = 19.sp)
                 Text(answer, color = Color.White, fontSize = 14.sp)
                 OutlinedTextField(value = prompt, onValueChange = { prompt = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Asistana söyle") })
                 speechError?.let { Text(it, color = Color(0xFFFFA69A), fontSize = 12.sp) }
