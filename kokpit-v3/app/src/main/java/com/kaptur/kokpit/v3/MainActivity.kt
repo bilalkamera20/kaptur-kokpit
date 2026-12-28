@@ -12,6 +12,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.platform.LocalConfiguration
@@ -41,6 +46,8 @@ private fun KapturDashboard(context: Context) {
     var voice by remember { mutableStateOf(prefs.getString("voice", "Kadın") ?: "Kadın") }
     var source by remember { mutableStateOf(prefs.getString("tv_source", "https://all.api.radio-browser.info/m3u/stations/search?countrycode=TR&order=votes&reverse=true&hidebroken=true&limit=950") ?: "") }
     var page by remember { mutableStateOf("Ana Menü") }
+    var clock by remember { mutableStateOf(SimpleDateFormat("HH:mm:ss", Locale("tr", "TR")).format(Date())) }
+    LaunchedEffect(Unit) { while (true) { clock = SimpleDateFormat("HH:mm:ss", Locale("tr", "TR")).format(Date()); delay(1000) } }
     var showSettings by remember { mutableStateOf(false) }
     val cfg = LocalConfiguration.current
     val landscape = cfg.screenWidthDp > cfg.screenHeightDp
@@ -53,12 +60,12 @@ private fun KapturDashboard(context: Context) {
         Triple("IPTV", "Listeniz", Icons.Filled.Satellite),
         Triple("Medya", "Cihaz İçi Video & Müzik", Icons.Filled.Movie),
         Triple("Hava Durumu", "Hava durumu", Icons.Filled.Cloud),
-        Triple("Namaz Vakitleri", "Günlük vakitler", Icons.Filled.Mosque)
+        Triple("Namaz Vakitleri", "Günlük vakitler", Icons.Filled.AccessTime)
     )
     MaterialTheme(colorScheme = darkColorScheme(primary = Gold, background = Ink, surface = Panel)) {
         Box(Modifier.fillMaxSize().background(Ink).padding(5.dp)) {
             Column(Modifier.fillMaxSize()) {
-                Header(brand)
+                Header(brand, clock, user)
                 Spacer(Modifier.height(6.dp))
                 if (landscape) {
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -120,16 +127,34 @@ private fun KapturDashboard(context: Context) {
     }
 }
 
-@Composable private fun Header(brand: String) {
+@Composable private fun Header(brand: String, clock: String, user: String) {
     Row(Modifier.fillMaxWidth().height(55.dp).border(1.dp, Gold, RoundedCornerShape(12.dp)).background(Panel, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("✦", color = GoldBright, fontSize = 27.sp, fontWeight = FontWeight.Black)
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) { Text(brand, color = GoldBright, fontWeight = FontWeight.Black, fontSize = 18.sp); Text("Kokpit", color = Color.White, fontSize = 11.sp) }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("0", color = Color(0xFF59BFFF), fontSize = 23.sp, fontWeight = FontWeight.Black); Text("km/s", color = Color(0xFF59BFFF), fontSize = 9.sp) }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("0", color = Color(0xFF59BFFF), fontSize = 23.sp, fontWeight = FontWeight.Black); Text("km/h", color = Color(0xFF59BFFF), fontSize = 9.sp) }
+        SpeedDial(Modifier.size(43.dp))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1.5f)) { Text("▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮", color = Gold, fontSize = 11.sp); Text("0     40     80    120    160    200    240", color = Color.LightGray, fontSize = 8.sp) }
         Spacer(Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End) { Text("21:22:34", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold); Text("28 Aralık Pazartesi", color = Color.LightGray, fontSize = 9.sp) }
+    }
+}
+
+
+@Composable private fun SpeedDial(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+        drawArc(Gold, 135f, 270f, false, style = Stroke(size.minDimension * 0.09f))
+        for (i in 0..12) {
+            val angle = Math.toRadians(135.0 + i * 270.0 / 12.0)
+            val inner = size.minDimension * 0.32f
+            val outer = size.minDimension * 0.43f
+            drawLine(Color.White.copy(alpha = 0.85f),
+                androidx.compose.ui.geometry.Offset(center.x + kotlin.math.cos(angle).toFloat() * inner, center.y + kotlin.math.sin(angle).toFloat() * inner),
+                androidx.compose.ui.geometry.Offset(center.x + kotlin.math.cos(angle).toFloat() * outer, center.y + kotlin.math.sin(angle).toFloat() * outer), 1.1f)
+        }
+        drawCircle(GoldBright, size.minDimension * 0.06f, center)
     }
 }
 
