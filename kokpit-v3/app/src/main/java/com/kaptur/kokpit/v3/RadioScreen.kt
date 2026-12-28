@@ -43,7 +43,7 @@ internal suspend fun loadRadioStations(source: String): List<RadioStation> = wit
 }
 
 @Composable
-internal fun RadioDialog(context: Context, source: String, onClose: () -> Unit) {
+internal fun RadioDialog(context: Context, source: String, title: String = "RADYO • TÜRKİYE", onClose: () -> Unit) {
     val player = remember { ExoPlayer.Builder(context).build() }
     var stations by remember { mutableStateOf<List<RadioStation>>(emptyList()) }
     var playing by remember { mutableStateOf<String?>(null) }
@@ -60,7 +60,7 @@ internal fun RadioDialog(context: Context, source: String, onClose: () -> Unit) 
     Dialog(onDismissRequest = onClose) {
         Surface(color = Color(0xFF17110B), shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFB653))) {
             Column(Modifier.fillMaxWidth().heightIn(max = 600.dp).padding(14.dp)) {
-                Text("RADYO • TÜRKİYE", color = Color(0xFFFFD078), fontSize = 20.sp)
+                Text(title, color = Color(0xFFFFD078), fontSize = 20.sp)
                 Text(playing?.let { "Çalıyor: $it" } ?: "İstasyon seç", color = Color.White, fontSize = 13.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { player.stop(); playing = null }) { Icon(Icons.Filled.Stop, null); Text("Durdur") }
