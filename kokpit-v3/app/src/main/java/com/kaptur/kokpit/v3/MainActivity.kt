@@ -174,7 +174,7 @@ private fun KapturDashboard(context: Context) {
 @Composable private fun HeroPanel(title: String, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.border(2.dp, Gold, RoundedCornerShape(17.dp)).background(Brush.linearGradient(listOf(Color(0xFF18223B), Color(0xFF17100A), Color.Black)), RoundedCornerShape(17.dp)).padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
         Text(title, color = GoldBright, fontWeight = FontWeight.Black, fontSize = 17.sp, textAlign = TextAlign.Center)
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { content() }
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { content() } }
         Text("0 km/h", color = GoldBright, fontWeight = FontWeight.Bold, fontSize = 15.sp)
     }
 }
