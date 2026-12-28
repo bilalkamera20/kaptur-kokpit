@@ -53,7 +53,8 @@ private fun KapturDashboard(context: Context) {
     var clock by remember { mutableStateOf(SimpleDateFormat("HH:mm:ss", Locale("tr", "TR")).format(Date())) }
     LaunchedEffect(Unit) { while (true) { clock = SimpleDateFormat("HH:mm:ss", Locale("tr", "TR")).format(Date()); delay(1000) } }
     var showSettings by remember { mutableStateOf(false) }
-    var showRadio by remember { mutableStateOf(false) }\n    var showIptv by remember { mutableStateOf(false) }
+    var showRadio by remember { mutableStateOf(false) }
+    var showIptv by remember { mutableStateOf(false) }
     var showAssistant by remember { mutableStateOf(false) }
     var showCityInfo by remember { mutableStateOf(false) }
     val cfg = LocalConfiguration.current
@@ -95,7 +96,7 @@ private fun KapturDashboard(context: Context) {
                     }
                 } else {
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        NavigationRail(navItems, page, { page = it; if (it == "Ayarlar") showSettings = true; if (it == "Radyo" || it == "TV") showRadio = true; if (it == "Sesli Asistan") showAssistant = true; if (it == "Navigasyon") openExternal(context, "Navigasyon", city); if (it == "YouTube") openExternal(context, "YouTube", city); if (it == "YouTube Müzik") openExternal(context, "YouTube Müzik", city) }, Modifier.width(57.dp).fillMaxHeight())
+                        NavigationRail(navItems, page, { page = it; if (it == "Ayarlar") showSettings = true; if (it == "Radyo") showRadio = true; if (it == "TV" || it == "IPTV") showIptv = true; if (it == "Sesli Asistan") showAssistant = true; if (it == "Navigasyon") openExternal(context, "Navigasyon", city); if (it == "YouTube") openExternal(context, "YouTube", city); if (it == "YouTube Müzik") openExternal(context, "YouTube Müzik", city) }, Modifier.width(57.dp).fillMaxHeight())
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             HeroPanel("MEDYA GÖSTERİM ALANI", Modifier.weight(1f)) {
                                 Text("🚘", fontSize = 54.sp)
@@ -110,7 +111,7 @@ private fun KapturDashboard(context: Context) {
                         }
                     }
                     Spacer(Modifier.height(7.dp))
-                    TileGrid(tiles, landscape = false) { page = it; if (it == "Radyo" || it == "TV") showRadio = true; if (it == "Hava Durumu" || it == "Namaz Vakitleri") showCityInfo = true; if (it == "Sesli Asistan") showAssistant = true; if (it == "Navigasyon") openExternal(context, "Navigasyon", city); if (it == "YouTube") openExternal(context, "YouTube", city); if (it == "YouTube Müzik") openExternal(context, "YouTube Müzik", city) }
+                    TileGrid(tiles, landscape = false) { page = it; if (it == "Radyo") showRadio = true; if (it == "TV" || it == "IPTV") showIptv = true; if (it == "Hava Durumu" || it == "Namaz Vakitleri") showCityInfo = true; if (it == "Sesli Asistan") showAssistant = true; if (it == "Navigasyon") openExternal(context, "Navigasyon", city); if (it == "YouTube") openExternal(context, "YouTube", city); if (it == "YouTube Müzik") openExternal(context, "YouTube Müzik", city) }
                 }
             }
         }
