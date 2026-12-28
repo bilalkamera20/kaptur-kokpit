@@ -109,7 +109,7 @@ private fun KapturDashboard(context: Context) {
                         }
                     }
                     Spacer(Modifier.height(7.dp))
-                    TileGrid(tiles, landscape = false) { page = it; if (it == "Radyo" || it == "TV") showRadio = true; if (it == "Hava Durumu" || it == "Namaz Vakitleri") showCityInfo = true; if (it == "Sesli Asistan") showAssistant = true }
+                    TileGrid(tiles, landscape = false) { page = it; if (it == "Radyo" || it == "TV") showRadio = true; if (it == "Hava Durumu" || it == "Namaz Vakitleri") showCityInfo = true; if (it == "Sesli Asistan") showAssistant = true; if (it == "Navigasyon") openExternal(context, "Navigasyon", city); if (it == "YouTube") openExternal(context, "YouTube", city); if (it == "YouTube Müzik") openExternal(context, "YouTube Müzik", city) }
                 }
             }
         }
