@@ -23,6 +23,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.window.Dialog
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 
 private val Gold = Color(0xFFFFB653)
 private val GoldBright = Color(0xFFFFD078)
@@ -73,7 +75,7 @@ private fun KapturDashboard(context: Context) {
                 Spacer(Modifier.height(6.dp))
                 if (landscape) {
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        NavigationRail(navItems, page, { page = it; if (it == "Ayarlar") showSettings = true; if (it == "Radyo" || it == "TV") showRadio = true; if (it == "Sesli Asistan") showAssistant = true }, Modifier.width(65.dp).fillMaxHeight())
+                        NavigationRail(navItems, page, { page = it; if (it == "Ayarlar") showSettings = true; if (it == "Radyo" || it == "TV") showRadio = true; if (it == "Sesli Asistan") showAssistant = true; if (it == "Navigasyon") openExternal(context, "Navigasyon", city); if (it == "YouTube") openExternal(context, "YouTube", city); if (it == "YouTube Müzik") openExternal(context, "YouTube Müzik", city) }, Modifier.width(65.dp).fillMaxHeight())
                         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                 HeroPanel("MEDYA GÖSTERİM ALANI", Modifier.weight(1f)) {
@@ -87,12 +89,12 @@ private fun KapturDashboard(context: Context) {
                                     Text("Yol tarifi ve harita", color = Color.LightGray)
                                 }
                             }
-                            TileGrid(tiles, landscape = true) { page = it; if (it == "Radyo" || it == "TV") showRadio = true; if (it == "Hava Durumu" || it == "Namaz Vakitleri") showCityInfo = true; if (it == "Sesli Asistan") showAssistant = true }
+                            TileGrid(tiles, landscape = true) { page = it; if (it == "Radyo" || it == "TV") showRadio = true; if (it == "Hava Durumu" || it == "Namaz Vakitleri") showCityInfo = true; if (it == "Sesli Asistan") showAssistant = true; if (it == "Navigasyon") openExternal(context, "Navigasyon", city); if (it == "YouTube") openExternal(context, "YouTube", city); if (it == "YouTube Müzik") openExternal(context, "YouTube Müzik", city) }
                         }
                     }
                 } else {
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        NavigationRail(navItems, page, { page = it; if (it == "Ayarlar") showSettings = true; if (it == "Radyo" || it == "TV") showRadio = true; if (it == "Sesli Asistan") showAssistant = true }, Modifier.width(57.dp).fillMaxHeight())
+                        NavigationRail(navItems, page, { page = it; if (it == "Ayarlar") showSettings = true; if (it == "Radyo" || it == "TV") showRadio = true; if (it == "Sesli Asistan") showAssistant = true; if (it == "Navigasyon") openExternal(context, "Navigasyon", city); if (it == "YouTube") openExternal(context, "YouTube", city); if (it == "YouTube Müzik") openExternal(context, "YouTube Müzik", city) }, Modifier.width(57.dp).fillMaxHeight())
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             HeroPanel("MEDYA GÖSTERİM ALANI", Modifier.weight(1f)) {
                                 Text("🚘", fontSize = 54.sp)
@@ -145,7 +147,7 @@ private fun KapturDashboard(context: Context) {
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1.5f)) { Text("▮▮▮▮▮▮▮▮▮▮▮▮▮▮▮", color = Gold, fontSize = 11.sp); Text("0     40     80    120    160    200    240", color = Color.LightGray, fontSize = 8.sp) }
         Spacer(Modifier.width(8.dp))
-        Column(horizontalAlignment = Alignment.End) { Text(clock, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold); Text(SimpleDateFormat("d MMMM EEEE", Locale("tr", "TR")).format(Date()), color = Color.LightGray, fontSize = 9.sp) }
+        Column(horizontalAlignment = Alignment.End) { Text(clock, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold); Text(if (user.isBlank()) SimpleDateFormat("d MMMM EEEE", Locale("tr", "TR")).format(Date()) else "Merhaba, $user", color = Color.LightGray, fontSize = 9.sp) }
     }
 }
 
@@ -208,4 +210,21 @@ private fun KapturDashboard(context: Context) {
 
 @Composable private fun SettingField(label: String, value: String, onChange: (String) -> Unit) {
     OutlinedTextField(value = value, onValueChange = onChange, label = { Text(label) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+}
+
+
+private fun openExternal(context: Context, item: String, city: String) {
+    val uri = when (item) {
+        "Navigasyon" -> Uri.parse("google.navigation:q=" + Uri.encode(city) + "&mode=d")
+        "YouTube" -> Uri.parse("https://www.youtube.com/")
+        "YouTube Müzik" -> Uri.parse("https://music.youtube.com/")
+        else -> return
+    }
+    val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try { context.startActivity(intent) }
+    catch (_: Exception) {
+        val fallback = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=" + Uri.encode(city)))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try { context.startActivity(fallback) } catch (_: Exception) {}
+    }
 }
