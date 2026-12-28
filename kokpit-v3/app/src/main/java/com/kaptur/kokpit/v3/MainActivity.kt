@@ -128,12 +128,12 @@ private fun KapturDashboard(context: Context, speedKmh: Float) {
                                     Text("Yol tarifi ve harita", color = Color.LightGray)
                                 }
                             }
-                            TileGrid(tiles, landscape = true) { page = it; if (it == "Radyo") showRadio = true; if (it == "TV" || it == "IPTV") showIptv = true; if (it == "Hava Durumu" || it == "Namaz Vakitleri") showCityInfo = true; if (it == "Sesli Asistan") showAssistant = true; if (it == "Navigasyon") openExternal(context, "Navigasyon", city); if (it == "YouTube") openExternal(context, "YouTube", city); if (it == "YouTube Müzik") openExternal(context, "YouTube Müzik", city) }
+                            TileGrid(tiles, landscape = true) { page = it; if (it == "Radyo") showRadio = true; if (it == "TV" || it == "IPTV") showIptv = true; if (it == "Hava Durumu" || it == "Namaz Vakitleri") showCityInfo = true; if (it == "Sesli Asistan") showAssistant = true; if (it == "Navigasyon") openExternal(context, "Navigasyon", city); if (it == "YouTube") { webMediaQuery = ""; showWebMedia = true }; if (it == "YouTube Müzik") { webMediaQuery = "music"; showWebMedia = true } }
                         }
                     }
                 } else {
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        NavigationRail(navItems, page, { page = it; if (it == "Ayarlar") showSettings = true; if (it == "Radyo") showRadio = true; if (it == "TV" || it == "IPTV") showIptv = true; if (it == "Sesli Asistan") showAssistant = true; if (it == "Navigasyon") openExternal(context, "Navigasyon", city); if (it == "YouTube") openExternal(context, "YouTube", city); if (it == "YouTube Müzik") openExternal(context, "YouTube Müzik", city) }, Modifier.width(57.dp).fillMaxHeight())
+                        NavigationRail(navItems, page, { page = it; if (it == "Ayarlar") showSettings = true; if (it == "Radyo") showRadio = true; if (it == "TV" || it == "IPTV") showIptv = true; if (it == "Sesli Asistan") showAssistant = true; if (it == "Navigasyon") openExternal(context, "Navigasyon", city); if (it == "YouTube") { webMediaQuery = ""; showWebMedia = true }; if (it == "YouTube Müzik") { webMediaQuery = "music"; showWebMedia = true } }, Modifier.width(57.dp).fillMaxHeight())
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             HeroPanel("MEDYA GÖSTERİM ALANI", Modifier.weight(1f), speedKmh) {
                                 Text("🚘", fontSize = 54.sp)
@@ -148,7 +148,7 @@ private fun KapturDashboard(context: Context, speedKmh: Float) {
                         }
                     }
                     Spacer(Modifier.height(7.dp))
-                    TileGrid(tiles, landscape = false) { page = it; if (it == "Radyo") showRadio = true; if (it == "TV" || it == "IPTV") showIptv = true; if (it == "Hava Durumu" || it == "Namaz Vakitleri") showCityInfo = true; if (it == "Sesli Asistan") showAssistant = true; if (it == "Navigasyon") openExternal(context, "Navigasyon", city); if (it == "YouTube") openExternal(context, "YouTube", city); if (it == "YouTube Müzik") openExternal(context, "YouTube Müzik", city) }
+                    TileGrid(tiles, landscape = false) { page = it; if (it == "Radyo") showRadio = true; if (it == "TV" || it == "IPTV") showIptv = true; if (it == "Hava Durumu" || it == "Namaz Vakitleri") showCityInfo = true; if (it == "Sesli Asistan") showAssistant = true; if (it == "Navigasyon") openExternal(context, "Navigasyon", city); if (it == "YouTube") { webMediaQuery = ""; showWebMedia = true }; if (it == "YouTube Müzik") { webMediaQuery = "music"; showWebMedia = true } }
                 }
             }
         }
