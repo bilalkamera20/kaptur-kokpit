@@ -27,8 +27,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 internal fun WebMediaDialog(initialQuery: String, onClose: () -> Unit) {
-    var query by remember { mutableStateOf(if (initialQuery == "music") "" else initialQuery) }
-    var musicMode by remember { mutableStateOf(initialQuery == "music") }
+    var musicMode by remember { mutableStateOf(initialQuery == "music" || initialQuery.startsWith("music:")) }
+    var query by remember { mutableStateOf(if (initialQuery.startsWith("music:")) initialQuery.removePrefix("music:") else if (initialQuery.startsWith("video:")) initialQuery.removePrefix("video:") else "") }
     var webView by remember { mutableStateOf<WebView?>(null) }
     Dialog(onDismissRequest = onClose) {
         Surface(
@@ -61,7 +61,8 @@ internal fun WebMediaDialog(initialQuery: String, onClose: () -> Unit) {
                             webChromeClient = WebChromeClient()
                             webViewClient = WebViewClient()
                             val base = if (musicMode) "https://music.youtube.com/" else "https://www.youtube.com/"
-                            loadUrl(base)
+                            val initialUrl = if (query.isNotBlank()) base + "search?q=" + android.net.Uri.encode(query) else base
+                            loadUrl(initialUrl)
                             webView = this
                         }
                     },
