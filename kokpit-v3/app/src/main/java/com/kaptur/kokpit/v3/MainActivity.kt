@@ -42,6 +42,7 @@ private fun KapturDashboard(context: Context) {
     val prefs = remember { context.getSharedPreferences("cockpit", Context.MODE_PRIVATE) }
     var user by remember { mutableStateOf(prefs.getString("user", "") ?: "") }
     var brand by remember { mutableStateOf(prefs.getString("brand", "KAPTUR") ?: "KAPTUR") }
+    var city by remember { mutableStateOf(prefs.getString("city", "Denizli") ?: "Denizli") }
     var api by remember { mutableStateOf(prefs.getString("gemini_key", "") ?: "") }
     var voice by remember { mutableStateOf(prefs.getString("voice", "Kadın") ?: "Kadın") }
     var source by remember { mutableStateOf(prefs.getString("tv_source", "https://all.api.radio-browser.info/m3u/stations/search?countrycode=TR&order=votes&reverse=true&hidebroken=true&limit=950") ?: "") }
@@ -51,6 +52,7 @@ private fun KapturDashboard(context: Context) {
     var showSettings by remember { mutableStateOf(false) }
     var showRadio by remember { mutableStateOf(false) }
     var showAssistant by remember { mutableStateOf(false) }
+    var showCityInfo by remember { mutableStateOf(false) }
     val cfg = LocalConfiguration.current
     val landscape = cfg.screenWidthDp > cfg.screenHeightDp
     val navItems = listOf("Ana Menü", "Radyo", "TV", "Navigasyon", "Medya", "Ayarlar", "Sesli Asistan")
@@ -85,7 +87,7 @@ private fun KapturDashboard(context: Context) {
                                     Text("Yol tarifi ve harita", color = Color.LightGray)
                                 }
                             }
-                            TileGrid(tiles, landscape = true) { page = it; if (it == "Radyo" || it == "TV") showRadio = true }
+                            TileGrid(tiles, landscape = true) { page = it; if (it == "Radyo" || it == "TV") showRadio = true; if (it == "Hava Durumu" || it == "Namaz Vakitleri") showCityInfo = true; if (it == "Sesli Asistan") showAssistant = true }
                         }
                     }
                 } else {
@@ -105,19 +107,21 @@ private fun KapturDashboard(context: Context) {
                         }
                     }
                     Spacer(Modifier.height(7.dp))
-                    TileGrid(tiles, landscape = false) { page = it; if (it == "Radyo" || it == "TV") showRadio = true }
+                    TileGrid(tiles, landscape = false) { page = it; if (it == "Radyo" || it == "TV") showRadio = true; if (it == "Hava Durumu" || it == "Namaz Vakitleri") showCityInfo = true; if (it == "Sesli Asistan") showAssistant = true }
                 }
             }
         }
     }
     if (showRadio) RadioDialog(context, source) { showRadio = false }
     if (showAssistant) AssistantDialog(context, api, voice, user) { showAssistant = false }
+    if (showCityInfo) CityInfoDialog(city) { showCityInfo = false }
     if (showSettings) Dialog(onDismissRequest = { showSettings = false }) {
         Surface(color = Panel, shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, Gold)) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("KOKPİT AYARLARI", color = GoldBright, fontWeight = FontWeight.Black, fontSize = 20.sp)
                 SettingField("Kullanıcı adı", user) { user = it; prefs.edit().putString("user", it).apply() }
                 SettingField("Araç markası / adı", brand) { brand = it; prefs.edit().putString("brand", it).apply() }
+                SettingField("Şehir (hava ve namaz)", city) { city = it; prefs.edit().putString("city", it).apply() }
                 SettingField("Gemini API anahtarı", api) { api = it; prefs.edit().putString("gemini_key", it).apply() }
                 Text("Doğal ses", color = Gold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
