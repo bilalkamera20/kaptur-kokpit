@@ -49,6 +49,7 @@ private fun KapturDashboard(context: Context) {
     var clock by remember { mutableStateOf(SimpleDateFormat("HH:mm:ss", Locale("tr", "TR")).format(Date())) }
     LaunchedEffect(Unit) { while (true) { clock = SimpleDateFormat("HH:mm:ss", Locale("tr", "TR")).format(Date()); delay(1000) } }
     var showSettings by remember { mutableStateOf(false) }
+    var showRadio by remember { mutableStateOf(false) }
     val cfg = LocalConfiguration.current
     val landscape = cfg.screenWidthDp > cfg.screenHeightDp
     val navItems = listOf("Ana Menü", "Radyo", "TV", "Navigasyon", "Medya", "Ayarlar", "Sesli Asistan")
@@ -69,7 +70,7 @@ private fun KapturDashboard(context: Context) {
                 Spacer(Modifier.height(6.dp))
                 if (landscape) {
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        NavigationRail(navItems, page, { page = it; if (it == "Ayarlar") showSettings = true }, Modifier.width(65.dp).fillMaxHeight())
+                        NavigationRail(navItems, page, { page = it; if (it == "Ayarlar") showSettings = true; if (it == "Radyo" || it == "TV") showRadio = true }, Modifier.width(65.dp).fillMaxHeight())
                         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                                 HeroPanel("MEDYA GÖSTERİM ALANI", Modifier.weight(1f)) {
@@ -83,7 +84,7 @@ private fun KapturDashboard(context: Context) {
                                     Text("Yol tarifi ve harita", color = Color.LightGray)
                                 }
                             }
-                            TileGrid(tiles, landscape = true) { page = it }
+                            TileGrid(tiles, landscape = true) { page = it; if (it == "Radyo" || it == "TV") showRadio = true }
                         }
                     }
                 } else {
@@ -103,11 +104,12 @@ private fun KapturDashboard(context: Context) {
                         }
                     }
                     Spacer(Modifier.height(7.dp))
-                    TileGrid(tiles, landscape = false) { page = it }
+                    TileGrid(tiles, landscape = false) { page = it; if (it == "Radyo" || it == "TV") showRadio = true }
                 }
             }
         }
     }
+    if (showRadio) RadioDialog(context, source) { showRadio = false }
     if (showSettings) Dialog(onDismissRequest = { showSettings = false }) {
         Surface(color = Panel, shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, Gold)) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
