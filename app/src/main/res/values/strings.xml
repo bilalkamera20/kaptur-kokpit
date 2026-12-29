@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Kaptur Kokpit</string>
+    <string name="default_brand_name">KAPTUR</string>
+    <string name="default_signature">Kaptur Kokpit</string>
+    <string name="default_wake_word">hey kaptur</string>
+    <string name="default_m3u_url">https://raw.githubusercontent.com/vavvmola/tv/refs/heads/main/mola.m3u</string>
+    <string name="notif_playback_channel">Kaptur Medya Oynatıcı</string>
+    <string name="notif_voice_channel">Kaptur Sesli Asistan</string>
+    <string name="notif_ezan_channel">Namaz Vakti ve Ezan</string>
+</resources>

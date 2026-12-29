@@ -18,8 +18,15 @@ Araç içi dokunmatik ekranlar, tabletler ve Android Auto için geliştirilmiş 
   - **Sessiz yeniden başlatma:** Sürekli lıkır lıkır / bip sesi çıkarmadan dinler.
   - **Kişisel karşılama:** Ayarlarda adınızı girdiğinizde `"Merhaba Halil, nasılsınız?"` şeklinde karşılar.
 - **Namaz Vakitleri & Ezan:** Diyanet hesabıyla (`method=13`) günlük vakitler, sıradaki vakte geri sayım ve vakit girdiğinde **otomatik ezan okuma** (özel ezan MP3 seçilebilir).
-- **6 Kokpit Teması:** Altın (Varsayılan), Buz Mavisi · Hız çizgisi, Kırmızı · Lastik izi, Gümüş · Kapitone, Turuncu · Karbon örgü, Mercan · Puantiye.
-- **Ekran Yönü & Düzen:** Otomatik / Yatay / Dikey, Kartlar Üstte-Harita Altta / Yan Yana Bölünmüş / Sadece Kartlar / Tam Ekran Harita, boyut kaydırıcıları ve özel logo/imza.
+- **7 Dinamik Vektörel Kokpit Teması:**
+  - **Bakır (Varsayılan)** — Kanatlı bakır K logosu, gün batımı şehir silueti, sportif araç vektörü, ses duyarlı ekolayzer, 0–240 km/s hız kadranı ve parlayan rota navigasyon kartı.
+  - **Altın · Lüks Metal**, **Buz Mavisi · Hız Çizgisi**, **Kırmızı · Lastik İzi**, **Gümüş · Kapitone**, **Turuncu · Karbon Örgü**, **Mercan · Puantiye** — tüm mevcut temalar aynı dinamik vektörel yapıya yükseltildi.
+- **Yatay & Dikey Birebir Ana Ekran:**
+  - Üst çubuk: KAPTUR Kokpit logosu, 0–240 km/s çizgisel hız barı, canlı saat ve tarih.
+  - Sol kenar çubuğu: Ana Menü, Radyo, TV, Navigasyon, Medya, Ayarlar, Mikrofon ve Güç (tam çıkış).
+  - Orta alan: **Medya Gösterim Alanı** + **Navigasyon** dinamik vektör kartları (yatayda yan yana, dikeyde alt alta).
+  - Alt kartlar: **TV, Radyo, YouTube, YouTube Müzik, IPTV Listeniz, Medya, Hava Durumu (nem dahil) ve Namaz Vakitleri (geri sayım + makam + tüm vakitler)** — yatayda `8×1`, dikeyde `4×2` düzen.
+- **Ekran Yönü & Düzen:** Otomatik / Yatay / Dikey, Dinamik Vektör Kokpit (Varsayılan) / Yan Yana Bölünmüş / BMW Live M Kokpit / Üst-Alt / Sadece Kartlar / Tam Ekran Harita, boyut kaydırıcıları ve özel logo/imza.
 - **Yolculukta Video İzleme:** Uygulama içi TV, IPTV, Medya ve YouTube oynatıcılarda hız/sürüş kaynaklı video engeli yoktur.
 - **Android Auto Desteği:** `MediaBrowserServiceCompat` (Radyo/TV/Favoriler + sesli arama) ve `CarAppService` (`POI` kategorisi — Ev/Araba/Namaz/Radyo/TV/Sesli Komut).
 
