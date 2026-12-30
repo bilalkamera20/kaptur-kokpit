@@ -45,6 +45,8 @@ class SettingsController(
     private val onPickM3uFile: () -> Unit,
     private val onPickEzanFile: () -> Unit,
     private val onRefreshData: () -> Unit,
+    private val onGreetingChanged: () -> Unit,
+    private val onShortcutSettingsChanged: () -> Unit,
     private val onBack: () -> Unit
 ) {
     private val prefs = KapturApp.instance.prefs
@@ -160,6 +162,39 @@ class SettingsController(
         addTextEditRow(area, "İmza Yazısı", prefs.signatureText) { prefs.signatureText = it; onLogoChanged() }
         addActionRow(area, "Özel Logo Görseli Seç", if (prefs.customLogoUri.isNotBlank()) "Özel görsel seçili" else "Varsayılan Kaptur amblemi") { onPickLogoImage() }
         addActionRow(area, "Ana Ekran Fotoğrafı", if (prefs.homeHeroImageUri.isNotBlank()) "Fotoğraf seçili — değiştirmek için dokunun" else "Kendi fotoğrafınızı veya araç fotoğrafını seçin") { onPickHeroImage() }
+        addTextEditRow(area, "Fotoğraf Üstü Karşılama Yazısı", prefs.homeGreetingText) {
+            prefs.homeGreetingText = it
+            onGreetingChanged()
+        }
+        val greetingColorLabel = if (prefs.homeGreetingColor == Int.MIN_VALUE) "Tema rengini kullan" else String.format("#%06X", 0xFFFFFF and prefs.homeGreetingColor)
+        addActionRow(area, "Karşılama Yazısı Rengi", greetingColorLabel) {
+            showDarkChoiceDialog(
+                "Karşılama yazısı rengi",
+                listOf(
+                    "theme" to "Tema rengi (varsayılan)",
+                    "#FFFFFF" to "Beyaz",
+                    "#FFD166" to "Altın sarısı",
+                    "#5EEAD4" to "Turkuaz",
+                    "#FF8FA3" to "Pembe"
+                )
+            ) { choice ->
+                prefs.homeGreetingColor = if (choice == "theme") Int.MIN_VALUE else Color.parseColor(choice)
+                onGreetingChanged()
+                render()
+            }
+        }
+        addSliderRow(area, "Karşılama Yazısı Boyutu", prefs.homeGreetingSizeScale, 0.7f, 1.6f) {
+            prefs.homeGreetingSizeScale = it
+            onGreetingChanged()
+        }
+        addSwitchRow(area, "Kısayol Menüsü Kullanılsın", "Kapalıysa ekranda yalnızca açma tutamacı kalır", prefs.shortcutPanelEnabled) {
+            prefs.shortcutPanelEnabled = it
+            onShortcutSettingsChanged()
+        }
+        addSwitchRow(area, "Kısayollar Boşta Otomatik Gizlensin", "Kullanılmadığında birkaç saniye sonra daralıp menü tutamacına dönüşür", prefs.shortcutAutoHide) {
+            prefs.shortcutAutoHide = it
+            onShortcutSettingsChanged()
+        }
         if (prefs.customLogoUri.isNotBlank()) {
             addActionRow(area, "Varsayılan Logoya Dön", "Özel görseli temizle") { prefs.customLogoUri = ""; onLogoChanged(); render() }
         }
@@ -167,7 +202,10 @@ class SettingsController(
 
     private fun renderAssistant(area: LinearLayout) {
         titleLabel?.text = "Asistan ve Ses"
-        addTextEditRow(area, "Adınız (Karşılama — örn: Halil)", prefs.userName) { prefs.userName = it }
+        addTextEditRow(area, "Adınız (Karşılama — örn: Halil)", prefs.userName) {
+            prefs.userName = it
+            onGreetingChanged()
+        }
         addTextEditRow(area, "Uyandırma Kelimesi (örn: kaptur / hey kaptur / togg)", prefs.wakeWord) {
             prefs.wakeWord = it
             if (!prefs.continuousListening) {

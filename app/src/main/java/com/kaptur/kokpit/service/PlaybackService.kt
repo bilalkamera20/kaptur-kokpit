@@ -222,6 +222,31 @@ class PlaybackService : MediaBrowserServiceCompat() {
         }
         sessionToken = mediaSession.sessionToken
         updateMediaSessionState()
+
+        val prefs = KapturApp.instance.prefs
+        if (prefs.resumeLastMedia && prefs.lastMediaUrl.isNotBlank()) {
+            val savedTitle = prefs.lastMediaTitle.ifBlank { "Son medya" }
+            val savedUrl = prefs.lastMediaUrl
+            val savedIsRadio = prefs.lastMediaIsRadio
+            val savedIsVideo = prefs.lastMediaIsVideo
+            val savedQueue = prefs.lastMediaPlaylist
+            val localQueue = savedQueue.takeIf { queue -> queue.any { it.url == savedUrl } }
+            playStream(savedTitle, savedUrl, savedIsRadio, savedIsVideo, localQueue)
+            if (savedUrl.startsWith("http", ignoreCase = true) && localQueue == null) {
+                scope.launch {
+                    val restoredList = try {
+                        val m3u = KapturApp.instance.m3uRepo.loadChannels()
+                        if (savedIsRadio) KapturApp.instance.radioRepo.getAllStations(m3u)
+                        else m3u.filter { !it.isRadio }
+                    } catch (_: Exception) { emptyList() }
+                    val restoredIndex = restoredList.indexOfFirst { it.url == savedUrl }
+                    if (currentUrl == savedUrl && restoredIndex >= 0) {
+                        playlist = restoredList
+                        currentIndex = restoredIndex
+                    }
+                }
+            }
+        }
     }
 
     fun playStream(title: String, url: String, isRadio: Boolean, isVideo: Boolean, list: List<ChannelItem>? = null) {
@@ -238,6 +263,14 @@ class PlaybackService : MediaBrowserServiceCompat() {
         prefs.lastMediaTitle = title
         prefs.lastMediaUrl = url
         prefs.lastMediaIsRadio = isRadio
+        prefs.lastMediaIsVideo = isVideo
+        if (list != null) {
+            prefs.lastMediaPlaylist = list.takeIf { queue ->
+                queue.any { it.url.startsWith("content:", true) || it.url.startsWith("file:", true) }
+            } ?: emptyList()
+        } else if (!url.startsWith("content:", true) && !url.startsWith("file:", true)) {
+            prefs.lastMediaPlaylist = emptyList()
+        }
 
         val item = MediaItem.Builder()
             .setUri(Uri.parse(url))

@@ -104,7 +104,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var shellContainer: LinearLayout
     private lateinit var topBar: LinearLayout
     private lateinit var contentRow: LinearLayout
+    private lateinit var contentHost: FrameLayout
     private lateinit var sidebarPanel: LinearLayout
+    private lateinit var sidebarHandle: TextView
     private lateinit var bodyContainer: LinearLayout
     private lateinit var leftSplitHolder: FrameLayout
     private lateinit var rightSplitHolder: FrameLayout
@@ -149,6 +151,19 @@ class MainActivity : AppCompatActivity() {
     private var lastPartialText: String = ""
     private var voiceManualInput: android.widget.EditText? = null
     private var voiceSubmitted: Boolean = false
+    private var sidebarExpanded: Boolean = true
+    private var mapChromeHidden: Boolean = false
+    private var sidebarDragStartX = 0f
+    private var sidebarDragStartY = 0f
+    private var sidebarStartLeft = 0
+    private var sidebarStartTop = 0
+    private var sidebarDragged = false
+    private val sidebarAutoHideRunnable = Runnable {
+        if (prefs.shortcutAutoHide && currentScreen != AppScreen.MAP) {
+            sidebarExpanded = false
+            applyShortcutVisibility()
+        }
+    }
     private val voiceWatchdog = Runnable {
         if (voiceOverlay?.visibility == View.VISIBLE && !voiceSubmitted) {
             if (lastPartialText.isNotBlank()) {
@@ -189,6 +204,7 @@ class MainActivity : AppCompatActivity() {
                 dockTrackTitle?.text = "♪ $curTitle"
                 dockPlayBtn?.text = if (isPlaying) "⏸" else "▶"
                 dashboardCtrl.updatePlaybackState(curTitle, if (isPlaying) "CANLI" else "Duraklatıldı", isPlaying, svc.currentIsVideo)
+                dashboardCtrl.refreshHomeMediaMode()
                 radioCtrl.updatePlaybackState(curTitle, isPlaying)
             }
         }
@@ -282,6 +298,14 @@ class MainActivity : AppCompatActivity() {
         applyOrientationPreference()
 
         currentTheme = Themes.byId(prefs.themeId)
+        lastActiveMediaScreen = when (prefs.lastHomeMediaMode) {
+            "tv" -> AppScreen.TV
+            "media" -> AppScreen.MEDIA
+            "youtube" -> AppScreen.YOUTUBE
+            "ym" -> AppScreen.YM
+            "radio" -> AppScreen.RADIO
+            else -> AppScreen.RADIO
+        }
         locationHelper = LocationHelper(this)
         gemini = GeminiAssistant(prefs)
         tts = NaturalTtsManager(this, prefs)
@@ -331,7 +355,7 @@ class MainActivity : AppCompatActivity() {
         settingsCtrl = SettingsController(
             context = this,
             onThemeChanged = { applyTheme(it) },
-            onLayoutChanged = { applyOrientationPreference(); rebuildLayoutSplit() },
+            onLayoutChanged = { applyOrientationPreference(); rebuildShortcutRail(); rebuildLayoutSplit() },
             onLogoChanged = { refreshBrandHeader() },
             onToggleWakeWord = { setWakeWordService(it) },
             onTestGreeting = {
@@ -362,6 +386,8 @@ class MainActivity : AppCompatActivity() {
                 EzanAlarmScheduler.scheduleNextAsync(this)
                 scope.launch { app.m3uRepo.loadChannels(forceRefresh = true) }
             },
+            onGreetingChanged = { dashboardCtrl.refreshGreetingSettings() },
+            onShortcutSettingsChanged = { applyShortcutSettings() },
             onBack = { navigateTo(AppScreen.DASHBOARD) }
         )
     }
@@ -423,9 +449,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         topBar = buildTopHeader()
+        contentHost = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+            clipChildren = false
+            clipToPadding = false
+        }
         contentRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
             setPadding(
                 UiFactory.dp(this@MainActivity, 5f),
                 UiFactory.dp(this@MainActivity, 3f),
@@ -433,22 +464,23 @@ class MainActivity : AppCompatActivity() {
                 UiFactory.dp(this@MainActivity, 4f)
             )
         }
-        sidebarPanel = buildLeftSidebar()
         bodyContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
-                marginStart = UiFactory.dp(this@MainActivity, 4f)
-            }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT)
         }
-        contentRow.addView(sidebarPanel)
         contentRow.addView(bodyContainer)
+        contentHost.addView(contentRow)
+        sidebarPanel = buildLeftSidebar()
+        sidebarHandle = buildShortcutHandle()
+        contentHost.addView(sidebarPanel)
+        contentHost.addView(sidebarHandle)
 
         leftSplitHolder = FrameLayout(this)
         rightSplitHolder = FrameLayout(this)
         dockBar = buildBottomDock().apply { visibility = View.GONE }
 
         shellContainer.addView(topBar)
-        shellContainer.addView(contentRow)
+        shellContainer.addView(contentHost)
         shellContainer.addView(dockBar)
         rootFrame.addView(shellContainer)
 
@@ -459,6 +491,11 @@ class MainActivity : AppCompatActivity() {
         mediaStageView = dashboardCtrl.createMediaStageView(currentTheme)
         mapView = mapCtrl.createView(currentTheme)
         rebuildLayoutSplit()
+        contentHost.post {
+            applyShortcutPosition()
+            applyShortcutVisibility()
+            scheduleShortcutAutoHide()
+        }
         updateSidebarHighlights()
     }
 
@@ -557,19 +594,52 @@ class MainActivity : AppCompatActivity() {
     private fun buildLeftSidebar(): LinearLayout {
         sidebarItems.clear()
         val isLand = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val sbW = UiFactory.dp(this, if (isLand) 66f else 62f)
+        val sbW = UiFactory.dp(this, (if (isLand) 70f else 66f) * prefs.navScale)
         val rail = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(sbW, LinearLayout.LayoutParams.MATCH_PARENT)
+            layoutParams = FrameLayout.LayoutParams(sbW, 0)
             background = UiFactory.sidebarBg(this@MainActivity, currentTheme, radiusDp = 18f)
             setPadding(
                 UiFactory.dp(this@MainActivity, 3f),
-                UiFactory.dp(this@MainActivity, if (isLand) 3f else 8f),
                 UiFactory.dp(this@MainActivity, 3f),
-                UiFactory.dp(this@MainActivity, if (isLand) 3f else 8f)
+                UiFactory.dp(this@MainActivity, 3f),
+                UiFactory.dp(this@MainActivity, 3f)
             )
         }
+
+        val railHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, UiFactory.dp(this@MainActivity, 30f))
+        }
+        val dragGrip = TextView(this).apply {
+            text = "☰ MENÜ"
+            textSize = if (isLand) 8f else 9f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            maxLines = 1
+            setTextColor(currentTheme.accentBright)
+            contentDescription = "Kısayol menüsünü sürükle"
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+        }
+        installShortcutDrag(dragGrip)
+        val hideButton = TextView(this).apply {
+            text = "×"
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setTextColor(currentTheme.textPrimary)
+            contentDescription = "Kısayol menüsünü gizle"
+            layoutParams = LinearLayout.LayoutParams(UiFactory.dp(this@MainActivity, 24f), LinearLayout.LayoutParams.MATCH_PARENT)
+            setOnClickListener {
+                prefs.shortcutPanelEnabled = false
+                sidebarExpanded = false
+                applyShortcutVisibility()
+            }
+        }
+        railHeader.addView(dragGrip)
+        railHeader.addView(hideButton)
+        rail.addView(railHeader)
 
         data class RailDef(val id: String, val label: String?, val iconType: String, val screen: AppScreen?, val action: () -> Unit)
         val defs = listOf(
@@ -627,6 +697,189 @@ class MainActivity : AppCompatActivity() {
             sidebarItems.add(SidebarItemRef(d.id, d.screen, itemBox, iconView, lblView))
         }
         return rail
+    }
+
+    private fun buildShortcutHandle(): TextView = TextView(this).apply {
+        text = "☰\nMENÜ"
+        textSize = 9f
+        typeface = Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        setTextColor(currentTheme.accentBright)
+        contentDescription = "Kısayol menüsünü açmak için dokunun veya çekin"
+        background = UiFactory.sidebarBg(this@MainActivity, currentTheme, radiusDp = 14f)
+        elevation = UiFactory.dp(this@MainActivity, 7f).toFloat()
+        layoutParams = FrameLayout.LayoutParams(UiFactory.dp(this@MainActivity, 56f), UiFactory.dp(this@MainActivity, 50f))
+        setOnClickListener { openShortcutPanel() }
+        setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    val lp = view.layoutParams as FrameLayout.LayoutParams
+                    sidebarDragStartX = event.rawX
+                    sidebarDragStartY = event.rawY
+                    sidebarStartLeft = lp.leftMargin
+                    sidebarStartTop = lp.topMargin
+                    sidebarDragged = false
+                    true
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - sidebarDragStartX
+                    val dy = event.rawY - sidebarDragStartY
+                    if (!sidebarDragged && (kotlin.math.abs(dx) > UiFactory.dp(this@MainActivity, 8f) || kotlin.math.abs(dy) > UiFactory.dp(this@MainActivity, 8f))) sidebarDragged = true
+                    if (sidebarDragged) {
+                        val lp = view.layoutParams as FrameLayout.LayoutParams
+                        val bounded = boundedShortcutPosition(sidebarStartLeft + dx.toInt(), sidebarStartTop + dy.toInt(), shortcutPanelWidth(), shortcutPanelHeight())
+                        lp.leftMargin = bounded.first
+                        lp.topMargin = bounded.second
+                        view.layoutParams = lp
+                    }
+                    true
+                }
+                android.view.MotionEvent.ACTION_UP -> {
+                    if (sidebarDragged) {
+                        val lp = view.layoutParams as FrameLayout.LayoutParams
+                        saveShortcutPosition(lp.leftMargin, lp.topMargin)
+                        applyShortcutPosition()
+                    }
+                    performClick()
+                    true
+                }
+                android.view.MotionEvent.ACTION_CANCEL -> true
+                else -> true
+            }
+        }
+    }
+
+    private fun installShortcutDrag(grip: View) {
+        grip.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    val lp = sidebarPanel.layoutParams as? FrameLayout.LayoutParams ?: return@setOnTouchListener false
+                    sidebarDragStartX = event.rawX
+                    sidebarDragStartY = event.rawY
+                    sidebarStartLeft = lp.leftMargin
+                    sidebarStartTop = lp.topMargin
+                    sidebarDragged = false
+                    true
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - sidebarDragStartX
+                    val dy = event.rawY - sidebarDragStartY
+                    if (!sidebarDragged && (kotlin.math.abs(dx) > UiFactory.dp(this, 6f) || kotlin.math.abs(dy) > UiFactory.dp(this, 6f))) sidebarDragged = true
+                    if (sidebarDragged) {
+                        val lp = sidebarPanel.layoutParams as? FrameLayout.LayoutParams ?: return@setOnTouchListener true
+                        val bounded = boundedShortcutPosition(sidebarStartLeft + dx.toInt(), sidebarStartTop + dy.toInt(), lp.width, lp.height)
+                        lp.leftMargin = bounded.first
+                        lp.topMargin = bounded.second
+                        sidebarPanel.layoutParams = lp
+                        (sidebarHandle.layoutParams as? FrameLayout.LayoutParams)?.let { handleLp ->
+                            handleLp.leftMargin = bounded.first
+                            handleLp.topMargin = bounded.second
+                            sidebarHandle.layoutParams = handleLp
+                        }
+                    }
+                    true
+                }
+                android.view.MotionEvent.ACTION_UP -> {
+                    if (sidebarDragged) {
+                        val lp = sidebarPanel.layoutParams as? FrameLayout.LayoutParams
+                        if (lp != null) saveShortcutPosition(lp.leftMargin, lp.topMargin)
+                    }
+                    true
+                }
+                android.view.MotionEvent.ACTION_CANCEL -> true
+                else -> true
+            }
+        }
+    }
+
+    private fun shortcutPanelWidth(): Int = UiFactory.dp(
+        this,
+        (if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) 70f else 66f) * prefs.navScale
+    )
+
+    private fun shortcutPanelHeight(): Int {
+        val available = contentHost.height.takeIf { it > 0 }
+            ?: UiFactory.dp(this, (resources.configuration.screenHeightDp.takeIf { it > 0 } ?: 600).toFloat())
+        val ratio = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) 0.84f else 0.76f
+        return (available - UiFactory.dp(this, 12f)).coerceAtLeast(UiFactory.dp(this, 140f)).let { minOf(it, (available * ratio).toInt()) }
+    }
+
+    private fun boundedShortcutPosition(left: Int, top: Int, width: Int, height: Int): Pair<Int, Int> {
+        val maxLeft = (contentHost.width - width).coerceAtLeast(0)
+        val maxTop = (contentHost.height - height).coerceAtLeast(0)
+        return left.coerceIn(0, maxLeft) to top.coerceIn(0, maxTop)
+    }
+
+    private fun applyShortcutPosition() {
+        if (!::contentHost.isInitialized || !::sidebarPanel.isInitialized || !::sidebarHandle.isInitialized) return
+        if (contentHost.width <= 0 || contentHost.height <= 0) {
+            contentHost.post { applyShortcutPosition() }
+            return
+        }
+        val width = shortcutPanelWidth()
+        val height = shortcutPanelHeight()
+        val maxLeft = (contentHost.width - width).coerceAtLeast(0)
+        val maxTop = (contentHost.height - height).coerceAtLeast(0)
+        val left = (prefs.shortcutPositionX * maxLeft).toInt().coerceIn(0, maxLeft)
+        val top = (prefs.shortcutPositionY * maxTop).toInt().coerceIn(0, maxTop)
+        sidebarPanel.layoutParams = FrameLayout.LayoutParams(width, height).apply { leftMargin = left; topMargin = top }
+        sidebarHandle.layoutParams = FrameLayout.LayoutParams(UiFactory.dp(this, 56f), UiFactory.dp(this, 50f)).apply {
+            leftMargin = left.coerceIn(0, (contentHost.width - widthOfHandle()).coerceAtLeast(0))
+            topMargin = top.coerceIn(0, (contentHost.height - UiFactory.dp(this@MainActivity, 50f)).coerceAtLeast(0))
+        }
+    }
+
+    private fun widthOfHandle(): Int = UiFactory.dp(this, 56f)
+
+    private fun saveShortcutPosition(left: Int, top: Int) {
+        if (contentHost.width <= 0 || contentHost.height <= 0) return
+        val width = sidebarPanel.layoutParams.width.takeIf { it > 0 } ?: shortcutPanelWidth()
+        val height = sidebarPanel.layoutParams.height.takeIf { it > 0 } ?: shortcutPanelHeight()
+        val bounded = boundedShortcutPosition(left, top, width, height)
+        prefs.shortcutPositionX = if (contentHost.width > width) bounded.first.toFloat() / (contentHost.width - width) else 0f
+        prefs.shortcutPositionY = if (contentHost.height > height) bounded.second.toFloat() / (contentHost.height - height) else 0f
+    }
+
+    private fun openShortcutPanel() {
+        prefs.shortcutPanelEnabled = true
+        sidebarExpanded = true
+        applyShortcutPosition()
+        applyShortcutVisibility()
+        scheduleShortcutAutoHide()
+    }
+
+    private fun applyShortcutSettings() {
+        if (prefs.shortcutPanelEnabled) sidebarExpanded = true else sidebarExpanded = false
+        applyShortcutVisibility()
+        scheduleShortcutAutoHide()
+    }
+
+    private fun rebuildShortcutRail() {
+        if (!::contentHost.isInitialized || !::sidebarPanel.isInitialized || !::sidebarHandle.isInitialized) return
+        contentHost.removeView(sidebarPanel)
+        contentHost.removeView(sidebarHandle)
+        sidebarPanel = buildLeftSidebar()
+        sidebarHandle = buildShortcutHandle()
+        contentHost.addView(sidebarPanel)
+        contentHost.addView(sidebarHandle)
+        contentHost.post {
+            applyShortcutPosition()
+            applyShortcutVisibility()
+        }
+    }
+
+    private fun applyShortcutVisibility() {
+        if (!::sidebarPanel.isInitialized || !::sidebarHandle.isInitialized) return
+        val immersive = mapChromeHidden || currentScreen == AppScreen.MAP
+        sidebarPanel.visibility = if (!immersive && prefs.shortcutPanelEnabled && sidebarExpanded) View.VISIBLE else View.GONE
+        sidebarHandle.visibility = if (!immersive && (!prefs.shortcutPanelEnabled || !sidebarExpanded)) View.VISIBLE else View.GONE
+    }
+
+    private fun scheduleShortcutAutoHide() {
+        handler.removeCallbacks(sidebarAutoHideRunnable)
+        if (prefs.shortcutAutoHide && prefs.shortcutPanelEnabled && sidebarExpanded && currentScreen != AppScreen.MAP) {
+            handler.postDelayed(sidebarAutoHideRunnable, 5000L)
+        }
     }
 
     private fun updateSidebarHighlights() {
@@ -782,14 +1035,21 @@ class MainActivity : AppCompatActivity() {
         ) lastActiveMediaScreen = screen
         prefs.lastScreen = screen.name
         when (screen) {
+            AppScreen.RADIO -> dashboardCtrl.setHomeWebMediaMode("radio")
+            AppScreen.TV, AppScreen.IPTV -> dashboardCtrl.setHomeWebMediaMode("tv")
+            AppScreen.MEDIA -> dashboardCtrl.setHomeWebMediaMode("media")
             AppScreen.YOUTUBE -> dashboardCtrl.setHomeWebMediaMode("youtube")
             AppScreen.YM -> dashboardCtrl.setHomeWebMediaMode("ym")
-            AppScreen.RADIO, AppScreen.TV, AppScreen.IPTV, AppScreen.MEDIA -> dashboardCtrl.setHomeWebMediaMode("vector")
             else -> Unit
         }
         updateSidebarHighlights()
         setMapImmersiveChrome(screen == AppScreen.MAP)
+        if (screen != AppScreen.MAP) {
+            applyShortcutVisibility()
+            scheduleShortcutAutoHide()
+        }
         if (screen == AppScreen.DASHBOARD) {
+            dashboardCtrl.refreshHomeMediaMode()
             rebuildLayoutSplit()
             return
         }
@@ -821,8 +1081,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun setMapImmersiveChrome(immersive: Boolean) {
         if (!::topBar.isInitialized || !::contentRow.isInitialized || !::sidebarPanel.isInitialized) return
+        mapChromeHidden = immersive
         topBar.visibility = if (immersive) View.GONE else View.VISIBLE
-        sidebarPanel.visibility = if (immersive) View.GONE else View.VISIBLE
+        applyShortcutVisibility()
         if (immersive) {
             if (preMapDockVisibility == null && ::dockBar.isInitialized) preMapDockVisibility = dockBar.visibility
             if (::dockBar.isInitialized) dockBar.visibility = View.GONE
@@ -847,6 +1108,7 @@ class MainActivity : AppCompatActivity() {
             preMapDockVisibility?.let { if (::dockBar.isInitialized) dockBar.visibility = it }
             preMapDockVisibility = null
             WindowCompat.getInsetsController(window, shellContainer).show(WindowInsetsCompat.Type.systemBars())
+            applyShortcutPosition()
         }
         contentRow.requestLayout()
     }
@@ -989,6 +1251,10 @@ class MainActivity : AppCompatActivity() {
         dockTrackSub?.setTextColor(theme.textSecondary)
         dockStreetLabel?.setTextColor(theme.accentSecondary)
         voiceOverlay?.background = UiFactory.beveledPanelBg(this, theme, radiusDp = 22f, strokeDp = 2f, fillOverride = Color.parseColor("#F50A0604"))
+        if (::sidebarHandle.isInitialized) {
+            sidebarHandle.setTextColor(theme.accentBright)
+            sidebarHandle.background = UiFactory.sidebarBg(this, theme, radiusDp = 14f)
+        }
         refreshBrandHeader()
         updateSidebarHighlights()
         tvView = null
@@ -1289,11 +1555,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        contentRow.removeView(sidebarPanel)
-        sidebarPanel = buildLeftSidebar()
-        contentRow.addView(sidebarPanel, 0)
+        rebuildShortcutRail()
         updateSidebarHighlights()
         if (currentScreen == AppScreen.DASHBOARD) rebuildLayoutSplit() else navigateTo(currentScreen)
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        scheduleShortcutAutoHide()
     }
 
     @SuppressLint("MissingSuperCall")

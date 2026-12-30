@@ -34,6 +34,18 @@ class PrefsManager(context: Context) {
         get() = prefs.getString("home_hero_image_uri", "") ?: ""
         set(value) = prefs.edit().putString("home_hero_image_uri", value).apply()
 
+    var homeGreetingText: String
+        get() = prefs.getString("home_greeting_text", "Yolun Açık olsun") ?: "Yolun Açık olsun"
+        set(value) = prefs.edit().putString("home_greeting_text", value.trim().ifEmpty { "Yolun Açık olsun" }).apply()
+
+    var homeGreetingColor: Int
+        get() = prefs.getInt("home_greeting_color", Int.MIN_VALUE)
+        set(value) = prefs.edit().putInt("home_greeting_color", value).apply()
+
+    var homeGreetingSizeScale: Float
+        get() = prefs.getFloat("home_greeting_size_scale", 1.0f).coerceIn(0.7f, 1.6f)
+        set(value) = prefs.edit().putFloat("home_greeting_size_scale", value.coerceIn(0.7f, 1.6f)).apply()
+
     var wakeWord: String
         get() = prefs.getString("wake_word", "hey kaptur") ?: "hey kaptur"
         set(value) = prefs.edit().putString("wake_word", value.trim().lowercase().ifEmpty { "hey kaptur" }).apply()
@@ -113,6 +125,30 @@ class PrefsManager(context: Context) {
         get() = prefs.getBoolean("resume_last_media", true)
         set(value) = prefs.edit().putBoolean("resume_last_media", value).apply()
 
+    var lastHomeMediaMode: String
+        get() = (prefs.getString("last_home_media_mode", "vector") ?: "vector")
+            .takeIf { it in setOf("vector", "radio", "tv", "media", "youtube", "ym") } ?: "vector"
+        set(value) = prefs.edit().putString(
+            "last_home_media_mode",
+            value.takeIf { it in setOf("vector", "radio", "tv", "media", "youtube", "ym") } ?: "vector"
+        ).apply()
+
+    var shortcutPanelEnabled: Boolean
+        get() = prefs.getBoolean("shortcut_panel_enabled", true)
+        set(value) = prefs.edit().putBoolean("shortcut_panel_enabled", value).apply()
+
+    var shortcutAutoHide: Boolean
+        get() = prefs.getBoolean("shortcut_auto_hide", true)
+        set(value) = prefs.edit().putBoolean("shortcut_auto_hide", value).apply()
+
+    var shortcutPositionX: Float
+        get() = prefs.getFloat("shortcut_position_x", 0.02f).coerceIn(0f, 1f)
+        set(value) = prefs.edit().putFloat("shortcut_position_x", value.coerceIn(0f, 1f)).apply()
+
+    var shortcutPositionY: Float
+        get() = prefs.getFloat("shortcut_position_y", 0.12f).coerceIn(0f, 1f)
+        set(value) = prefs.edit().putFloat("shortcut_position_y", value.coerceIn(0f, 1f)).apply()
+
     var lastScreen: String
         get() = prefs.getString("last_screen", AppScreen.DASHBOARD.name) ?: AppScreen.DASHBOARD.name
         set(value) = prefs.edit().putString("last_screen", value).apply()
@@ -128,6 +164,21 @@ class PrefsManager(context: Context) {
     var lastMediaIsRadio: Boolean
         get() = prefs.getBoolean("last_media_is_radio", true)
         set(value) = prefs.edit().putBoolean("last_media_is_radio", value).apply()
+
+    var lastMediaIsVideo: Boolean
+        get() = prefs.getBoolean("last_media_is_video", false)
+        set(value) = prefs.edit().putBoolean("last_media_is_video", value).apply()
+
+    var lastMediaPlaylist: List<ChannelItem>
+        get() {
+            val raw = prefs.getString("last_media_playlist", "[]") ?: "[]"
+            return try {
+                gson.fromJson(raw, object : TypeToken<List<ChannelItem>>() {}.type) ?: emptyList()
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+        set(value) = prefs.edit().putString("last_media_playlist", gson.toJson(value)).apply()
 
     // Map style: "dark", "light", "sat"
     var mapStyle: String

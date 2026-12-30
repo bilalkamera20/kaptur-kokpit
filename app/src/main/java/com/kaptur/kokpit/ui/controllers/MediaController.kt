@@ -156,7 +156,10 @@ class MediaController(
     fun playUri(title: String, uri: String, isVideo: Boolean) {
         val svc = getPlaybackService() ?: return
         playerView?.player = svc.exoPlayer
-        svc.playStream(title, uri, isRadio = !isVideo, isVideo = isVideo)
+        val queueItem = ChannelItem("picked-$uri", title, uri, "Yerel medya", isRadio = !isVideo)
+        val queue = items.map { ChannelItem(it.id, it.title, it.uri, it.artist, isRadio = !it.isVideo) }.toMutableList()
+        if (queue.none { it.url == uri }) queue.add(0, queueItem)
+        svc.playStream(title, uri, isRadio = !isVideo, isVideo = isVideo, list = queue)
         statusLabel?.text = "Oynatılıyor: $title"
     }
 

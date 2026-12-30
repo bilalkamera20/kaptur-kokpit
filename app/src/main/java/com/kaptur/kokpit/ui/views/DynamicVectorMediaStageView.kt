@@ -23,6 +23,7 @@ import com.kaptur.kokpit.service.RealAudioAnalyzer
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
@@ -65,6 +66,15 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
 
     var greetingName: String = ""
         set(value) { field = value; invalidate() }
+
+    var greetingText: String = "Yolun Açık olsun"
+        set(value) { field = value; invalidate() }
+
+    var greetingColor: Int = Color.TRANSPARENT
+        set(value) { field = value; invalidate() }
+
+    var greetingSizeScale: Float = 1f
+        set(value) { field = value.coerceIn(0.7f, 1.6f); invalidate() }
 
     var isPlaying: Boolean = false
         set(value) { field = value; invalidate() }
@@ -296,7 +306,12 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
     private fun drawGreeting(c: Canvas, w: Float, h: Float, t: ThemePalette) {
         val left = w * 0.045f
         val top = h * (if (homeBitmap != null) 0.245f else 0.045f)
-        val box = RectF(left, top, w * 0.47f, top + h * 0.12f)
+        val greetingSize = (h * 0.038f).coerceIn(9f, 16f) * greetingSizeScale
+        val nameSize = (h * 0.038f).coerceIn(9f, 15f) * greetingSizeScale
+        val firstBaseline = top + max(h * 0.044f, greetingSize * 1.05f)
+        val secondBaseline = top + max(h * 0.096f, (firstBaseline - top) + nameSize * 1.15f)
+        val boxBottom = max(top + h * 0.12f, if (greetingName.isNotBlank()) secondBaseline + nameSize * 0.35f else firstBaseline + greetingSize * 0.3f)
+        val box = RectF(left, top, w * 0.47f, boxBottom)
         val radius = UiFactory.dp(context, 8f).toFloat()
         p.color = Color.parseColor("#22030A12")
         c.drawRoundRect(box, radius, radius, p)
@@ -307,15 +322,15 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
         c.clipRect(textLeft, box.top, textRight, box.bottom)
         txt.textAlign = Paint.Align.LEFT
         txt.typeface = Typeface.DEFAULT_BOLD
-        txt.color = t.accentBright
-        txt.textSize = (h * 0.038f).coerceIn(9f, 16f)
+        txt.color = if (greetingColor != Color.TRANSPARENT) greetingColor else t.accentBright
+        txt.textSize = greetingSize
         txt.setShadowLayer(2f, 0f, 1f, Color.BLACK)
-        c.drawText(ellipsizeSingleLine("Yolun Açık olsun", txt, availableWidth), textLeft, box.top + h * 0.044f, txt)
+        c.drawText(ellipsizeSingleLine(greetingText, txt, availableWidth), textLeft, firstBaseline, txt)
         if (greetingName.isNotBlank()) {
             txt.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             txt.color = Color.WHITE
-            txt.textSize = (h * 0.038f).coerceIn(9f, 15f)
-            c.drawText(ellipsizeSingleLine(greetingName, txt, availableWidth), textLeft, box.top + h * 0.096f, txt)
+            txt.textSize = nameSize
+            c.drawText(ellipsizeSingleLine(greetingName, txt, availableWidth), textLeft, secondBaseline, txt)
         }
         txt.clearShadowLayer()
         c.restore()

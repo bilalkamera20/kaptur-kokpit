@@ -54,7 +54,7 @@ class DashboardController(
     private var cockpitEditMode = false
     private var cockpitDraftCards: MutableList<DashboardCardConfig>? = null
     private var cockpitDraftHeroOrder: MutableList<String>? = null
-    var activeHeroTab = "vector" // vector, tv, radio, media, youtube, ym
+    var activeHeroTab = prefs.lastHomeMediaMode // vector, tv, radio, media, youtube, ym
         private set
 
     // Dynamic Cockpit Home references
@@ -360,6 +360,9 @@ class DashboardController(
             isPlaying = currentIsPlaying
             homeImageUri = prefs.homeHeroImageUri
             greetingName = prefs.userName
+            greetingText = prefs.homeGreetingText
+            greetingColor = prefs.homeGreetingColor.takeIf { it != Int.MIN_VALUE } ?: Color.TRANSPARENT
+            greetingSizeScale = prefs.homeGreetingSizeScale
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
@@ -439,7 +442,23 @@ class DashboardController(
 
     private fun toggleInlineMedia(mode: String) {
         activeHeroTab = mode
+        prefs.lastHomeMediaMode = mode
         renderInlineMode(mode)
+    }
+
+    fun refreshGreetingSettings() {
+        vectorMediaStage?.apply {
+            greetingName = prefs.userName
+            greetingText = prefs.homeGreetingText
+            greetingColor = prefs.homeGreetingColor.takeIf { it != Int.MIN_VALUE } ?: Color.TRANSPARENT
+            greetingSizeScale = prefs.homeGreetingSizeScale
+        }
+    }
+
+    fun refreshHomeMediaMode() {
+        val mode = prefs.lastHomeMediaMode
+        activeHeroTab = mode
+        if (mode != "vector") renderInlineMode(mode) else syncVectorHeroState()
     }
 
     private fun renderInlineMode(mode: String) {
@@ -464,7 +483,7 @@ class DashboardController(
         val svc = getPlaybackService()
 
         when (mode) {
-            "tv" -> {
+            "tv", "media" -> {
                 val row = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
@@ -477,7 +496,12 @@ class DashboardController(
                 }
                 heroPlayerView = pv
                 row.addView(pv)
-                row.addView(buildHomeMediaInfoPanel("tv", svc?.currentTitle ?: "Canlı Yayın", false))
+                val title = when {
+                    svc?.currentTitle?.isNotBlank() == true -> svc.currentTitle
+                    mode == "media" -> "Son Medya"
+                    else -> "Canlı Yayın"
+                }
+                row.addView(buildHomeMediaInfoPanel(mode, title, false))
                 liveBox.addView(row)
             }
             "radio" -> {
@@ -1068,11 +1092,13 @@ class DashboardController(
 
     fun selectMediaTab(tabId: String) {
         activeHeroTab = tabId
+        prefs.lastHomeMediaMode = tabId
         rebuildHero()
     }
 
     fun setHomeWebMediaMode(mode: String) {
-        activeHeroTab = if (mode == "youtube" || mode == "ym") mode else "vector"
+        activeHeroTab = mode.takeIf { it in setOf("vector", "radio", "tv", "media", "youtube", "ym") } ?: "vector"
+        prefs.lastHomeMediaMode = activeHeroTab
     }
 
     private fun rebuildHero() {
@@ -1095,6 +1121,7 @@ class DashboardController(
         tabItems.forEachIndexed { idx, (id, label) ->
             val pill = UiFactory.pillButton(context, label, currentTheme, highlighted = (activeHeroTab == id)) {
                 activeHeroTab = id
+                prefs.lastHomeMediaMode = id
                 rebuildHero()
             }.apply {
                 textSize = 10.5f
