@@ -450,10 +450,11 @@ class DashboardController(
         heroSpectrumView = null
         homeInlineTitle = null
 
-        if (mode == "vector") {
+        if (mode == "vector" || mode == "radio") {
             liveBox.visibility = View.GONE
             vStage.visibility = View.VISIBLE
-            inlineModeBadge?.text = "Canlı"
+            inlineModeBadge?.text = if (mode == "radio") "Radyo" else "Canlı"
+            syncVectorHeroState()
             return
         }
 

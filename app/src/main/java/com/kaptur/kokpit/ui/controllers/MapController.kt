@@ -53,6 +53,7 @@ class MapController(
     private val gson = Gson()
     private var webView: WebView? = null
     private var previewWebView: WebView? = null
+    private var homePreviewSpeedDial: com.kaptur.kokpit.ui.views.SpeedometerView? = null
     private var mapReady = false
     private var previewMapReady = false
     private var activeRoute: RouteInfo? = null
@@ -75,10 +76,7 @@ class MapController(
     fun createHomePreviewView(theme: ThemePalette): View {
         previewMapReady = false
         val preview = WebView(context).apply {
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
             setBackgroundColor(Color.parseColor("#0B1220"))
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -111,7 +109,25 @@ class MapController(
         preview.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             preview.postDelayed({ if (previewMapReady) evalPreview("invalidate()") }, 250L)
         }
-        return preview
+        val container = FrameLayout(context)
+        container.addView(preview)
+        val previewDial = com.kaptur.kokpit.ui.views.SpeedometerView(context).apply {
+            style = com.kaptur.kokpit.ui.views.SpeedometerView.STYLE_ARC
+            accentColor = theme.accent
+            accentBrightColor = theme.accentBright
+            secondaryColor = theme.accentSecondary
+            trackColor = theme.gaugeTrack
+            speedKmh = locationHelper.speedKmh
+            compass = locationHelper.compassText()
+            alpha = 0.34f
+            val size = UiFactory.dp(context, 92f)
+            layoutParams = FrameLayout.LayoutParams(size, size, Gravity.END or Gravity.BOTTOM).apply {
+                setMargins(0, 0, UiFactory.dp(context, 5f), UiFactory.dp(context, 5f))
+            }
+        }
+        homePreviewSpeedDial = previewDial
+        container.addView(previewDial)
+        return container
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -403,6 +419,8 @@ class MapController(
         speedPill?.text = "${speedKmh.toInt()} km/h"
         mapSpeedDial?.speedKmh = speedKmh
         mapSpeedDial?.compass = locationHelper.compassText()
+        homePreviewSpeedDial?.speedKmh = speedKmh
+        homePreviewSpeedDial?.compass = locationHelper.compassText()
         streetLabel?.text = street
         tripPill?.text = String.format(
             "%.1f km • %s • Ort %d • Maks %d • %.2fG",
@@ -545,6 +563,7 @@ class MapController(
         mapReady = false
         previewWebView?.destroy()
         previewWebView = null
+        homePreviewSpeedDial = null
         previewMapReady = false
     }
 }

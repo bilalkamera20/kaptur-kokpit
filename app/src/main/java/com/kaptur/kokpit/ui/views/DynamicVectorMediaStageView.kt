@@ -227,7 +227,7 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
         // 4. Flowing decorative harmonic wave lines behind speedometer
         drawFlowingWaves(canvas, w, h, t, isPortraitCard)
 
-        // 5. User-selected car/photo replaces the default vector car when available.
+        // 5. A selected photo becomes the full-stage media background; playback HUD is drawn above it.
         val photo = homeBitmap
         if (photo != null) {
             drawHomePhoto(canvas, photo, w, h, t)
@@ -276,8 +276,13 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
         val sourceRect = Rect(src.left.toInt(), src.top.toInt(), src.right.toInt(), src.bottom.toInt())
         c.drawBitmap(bitmap, sourceRect, dst, p)
         p.shader = LinearGradient(dst.left, dst.top, dst.left, dst.bottom,
-            intArrayOf(Color.parseColor("#10030A12"), Color.parseColor("#30030A12")),
-            floatArrayOf(0.1f, 1f), Shader.TileMode.CLAMP)
+            intArrayOf(Color.parseColor("#14030A12"), Color.parseColor("#4A030A12")),
+            floatArrayOf(0.08f, 1f), Shader.TileMode.CLAMP)
+        c.drawRect(dst, p)
+        p.shader = null
+        p.shader = LinearGradient(dst.left, dst.top, dst.right, dst.top,
+            intArrayOf(Color.TRANSPARENT, Color.parseColor("#56030A12")),
+            floatArrayOf(0.42f, 1f), Shader.TileMode.CLAMP)
         c.drawRect(dst, p)
         p.shader = null
         s.strokeWidth = UiFactory.dp(context, 1.5f).toFloat()
@@ -286,7 +291,7 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
         c.restore()
     }
 
-    private fun homePhotoDst(w: Float, h: Float) = RectF(w * 0.025f, h * 0.22f, w * 0.54f, h * 0.94f)
+    private fun homePhotoDst(w: Float, h: Float) = RectF(0f, 0f, w, h)
 
     private fun drawGreeting(c: Canvas, w: Float, h: Float, t: ThemePalette) {
         val left = w * 0.045f
@@ -348,36 +353,29 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
         txt.textSize = (h * 0.082f).coerceIn(15f, 28f)
         c.drawText(radioFreq.take(12), rightCx - w * 0.07f, h * 0.29f, txt)
 
-        // Centered audio-reactive equalizer mirror bars between radio and dial
+        // Compact, framed spectrum HUD keeps the image/background distinct from the audio effect.
         val eqLeft = rightCx - w * 0.16f
         val eqRight = rightCx + w * 0.16f
-        val eqCy = h * 0.39f
-        val eqMaxH = h * 0.075f
+        val eqCy = h * 0.43f
+        val eqMaxH = h * 0.052f
+        drawSpectrumPanel(c, RectF(eqLeft - w * 0.035f, eqCy - h * 0.09f, eqRight + w * 0.035f, eqCy + h * 0.09f), t)
         drawEqualizerBars(c, eqLeft, eqRight, eqCy, eqMaxH, mirror = true, t = t)
-
-        // Circular Speedometer Dial
-        val dialSz = min(w * 0.34f, h * 0.42f)
-        val dialCx = rightCx
-        val dialCy = h * 0.65f
-        drawMiniSpeedDial(c, dialCx, dialCy, dialSz * 0.5f, t)
 
         // Bottom Transport Controls: Prev | Pause/Play | Next
         val btnY = h * 0.905f
-        val btnGap = dialSz * 0.30f
+        val btnGap = w * 0.075f
         val btnR = (h * 0.055f).coerceIn(14f, 24f)
-        drawTransportControls(c, dialCx, btnY, btnGap, btnR, t)
+        drawTransportControls(c, rightCx, btnY, btnGap, btnR, t)
     }
 
     private fun drawPortraitHud(c: Canvas, w: Float, h: Float, t: ThemePalette) {
-        // Right top: Circular Speedometer Dial
-        val dialSz = min(w * 0.36f, h * 0.54f)
-        val dialCx = w * 0.79f
-        val dialCy = h * 0.43f
-        drawMiniSpeedDial(c, dialCx, dialCy, dialSz * 0.46f, t)
-
-        // Keep the photo unobstructed while retaining the full spectrum when no photo is selected.
-        val eqLeft = if (homeBitmap != null) w * 0.56f else w * 0.30f
-        drawEqualizerBars(c, eqLeft, w * 0.96f, h * 0.94f, h * 0.22f, mirror = false, t = t)
+        // The spectrum remains visible in a compact top-right glass panel above the photo background.
+        val eqLeft = w * 0.58f
+        val eqRight = w * 0.94f
+        val eqCy = h * 0.37f
+        val eqMaxH = h * 0.075f
+        drawSpectrumPanel(c, RectF(w * 0.54f, h * 0.235f, w * 0.98f, h * 0.505f), t)
+        drawEqualizerBars(c, eqLeft, eqRight, eqCy, eqMaxH, mirror = false, t = t)
 
         // Bottom-left scrim behind radio readout & controls
         p.shader = LinearGradient(
@@ -407,17 +405,14 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
     }
 
     private fun drawEqualizerBars(c: Canvas, left: Float, right: Float, baseY: Float, maxH: Float, mirror: Boolean, t: ThemePalette) {
-        val count = smoothBars.size
+        val count = 22
         val step = (right - left) / count
         val bw = (step * 0.62f).coerceAtLeast(2f)
-        val photoDst = if (homeBitmap != null) homePhotoDst(width.toFloat(), height.toFloat()) else null
         for (i in 0 until count) {
-            val amp = smoothBars[i]
+            val sampleIndex = (i * (smoothBars.size - 1) / (count - 1)).coerceIn(0, smoothBars.lastIndex)
+            val amp = smoothBars[sampleIndex]
             val bx = left + i * step + (step - bw) * 0.5f
             val bh = (maxH * amp).coerceAtLeast(3f)
-            val barBottom = if (mirror) baseY + bh else baseY
-            if (photoDst != null && bx < photoDst.right && bx + bw > photoDst.left &&
-                baseY - bh < photoDst.bottom && barBottom > photoDst.top) continue
             if (mirror) {
                 p.shader = LinearGradient(bx, baseY - bh, bx, baseY + bh, t.accentBright, t.accent, Shader.TileMode.CLAMP)
                 c.drawRoundRect(bx, baseY - bh, bx + bw, baseY + bh, 2f, 2f, p)
@@ -427,6 +422,17 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
             }
         }
         p.shader = null
+    }
+
+    private fun drawSpectrumPanel(c: Canvas, bounds: RectF, t: ThemePalette) {
+        val radius = UiFactory.dp(context, 11f).toFloat()
+        p.shader = null
+        p.color = UiFactory.withAlpha(Color.parseColor("#08111E"), 168)
+        c.drawRoundRect(bounds, radius, radius, p)
+        s.shader = null
+        s.strokeWidth = UiFactory.dp(context, 0.8f).toFloat()
+        s.color = UiFactory.withAlpha(t.accentBright, 72)
+        c.drawRoundRect(bounds, radius, radius, s)
     }
 
     private fun drawFlowingWaves(c: Canvas, w: Float, h: Float, t: ThemePalette, isPortrait: Boolean) {
