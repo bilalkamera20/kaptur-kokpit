@@ -2,6 +2,7 @@ package com.kaptur.kokpit.ui.controllers
 
 import android.content.ContentUris
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.provider.MediaStore
@@ -40,6 +41,7 @@ class MediaController(
 
     fun createView(theme: ThemePalette): View {
         currentTheme = theme
+        val isPortrait = context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = ViewGroup.LayoutParams(
@@ -65,8 +67,6 @@ class MediaController(
             showVideoOnly = true
             scanMedia()
         })
-        top.addView(space(6f))
-        top.addView(UiFactory.pillButton(context, "📂 Dosya Seç", theme, true) { onPickFile() })
         statusLabel = TextView(context).apply {
             text = "Cihaz taranıyor..."
             textSize = 11.5f
@@ -74,27 +74,52 @@ class MediaController(
             gravity = Gravity.END
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-        top.addView(statusLabel)
+        if (!isPortrait) {
+            top.addView(space(6f))
+            top.addView(UiFactory.pillButton(context, "📂 Dosya Seç", theme, true) { onPickFile() })
+            top.addView(statusLabel)
+        }
         root.addView(top)
+        if (isPortrait) {
+            val actionRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, 0, 0, UiFactory.dp(context, 6f))
+            }
+            actionRow.addView(UiFactory.pillButton(context, "📂 Dosya Seç", theme, true) { onPickFile() })
+            statusLabel?.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            actionRow.addView(statusLabel)
+            root.addView(actionRow)
+        }
 
         val split = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = if (isPortrait) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         }
 
         val rv = RecyclerView(context).apply {
             layoutManager = LinearLayoutManager(context)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.42f)
+            layoutParams = if (isPortrait) {
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.58f)
+            } else {
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.42f)
+            }
             background = UiFactory.beveledPanelBg(context, theme, 14f, 1.4f)
             setPadding(UiFactory.dp(context, 4f), UiFactory.dp(context, 4f), UiFactory.dp(context, 4f), UiFactory.dp(context, 4f))
         }
         adapter = MediaAdapter()
         rv.adapter = adapter
-        split.addView(rv)
+        if (!isPortrait) split.addView(rv)
 
         val pWrap = FrameLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.58f).apply {
-                marginStart = UiFactory.dp(context, 8f)
+            layoutParams = if (isPortrait) {
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.42f).apply {
+                    bottomMargin = UiFactory.dp(context, 6f)
+                }
+            } else {
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.58f).apply {
+                    marginStart = UiFactory.dp(context, 8f)
+                }
             }
             background = UiFactory.beveledPanelBg(context, theme, 14f, 1.5f, fillOverride = Color.BLACK)
         }
@@ -106,7 +131,13 @@ class MediaController(
         }
         playerView = pv
         pWrap.addView(pv)
-        split.addView(pWrap)
+        if (isPortrait) {
+            // Keep the video at a usable landscape-like size above the scrollable list.
+            split.addView(pWrap)
+            split.addView(rv)
+        } else {
+            split.addView(pWrap)
+        }
 
         root.addView(split)
         scanMedia()

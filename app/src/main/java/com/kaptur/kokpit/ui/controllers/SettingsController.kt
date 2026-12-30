@@ -41,6 +41,7 @@ class SettingsController(
     private val onRequestKeyCapture: (listener: ((Int) -> Unit)?) -> Unit,
     private val onSaveCurrentSpot: (type: String, label: String) -> Unit,
     private val onPickLogoImage: () -> Unit,
+    private val onPickHeroImage: () -> Unit,
     private val onPickM3uFile: () -> Unit,
     private val onPickEzanFile: () -> Unit,
     private val onRefreshData: () -> Unit,
@@ -158,6 +159,7 @@ class SettingsController(
         addTextEditRow(area, "Marka / Logo Adı", prefs.brandName) { prefs.brandName = it; onLogoChanged() }
         addTextEditRow(area, "İmza Yazısı", prefs.signatureText) { prefs.signatureText = it; onLogoChanged() }
         addActionRow(area, "Özel Logo Görseli Seç", if (prefs.customLogoUri.isNotBlank()) "Özel görsel seçili" else "Varsayılan Kaptur amblemi") { onPickLogoImage() }
+        addActionRow(area, "Ana Ekran Fotoğrafı", if (prefs.homeHeroImageUri.isNotBlank()) "Fotoğraf seçili — değiştirmek için dokunun" else "Kendi fotoğrafınızı veya araç fotoğrafını seçin") { onPickHeroImage() }
         if (prefs.customLogoUri.isNotBlank()) {
             addActionRow(area, "Varsayılan Logoya Dön", "Özel görseli temizle") { prefs.customLogoUri = ""; onLogoChanged(); render() }
         }

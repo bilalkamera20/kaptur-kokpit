@@ -360,6 +360,16 @@ class WebMediaController(
         }
     }
 
+    fun controlPlayback(action: String) {
+        val script = when (action) {
+            "toggle" -> "(function(){var v=document.querySelector('video');if(v){if(v.paused){v.play().catch(function(){});}else{v.pause();}}})();"
+            "prev" -> "(function(){var b=document.querySelector('.ytp-prev-button,ytmusic-player-bar #previous-button,ytmusic-player-bar [aria-label*=\"Previous\"],ytmusic-player-bar [aria-label*=\"Önceki\"]');if(b){b.click();}else{var v=document.querySelector('video');if(v){v.currentTime=Math.max(0,v.currentTime-10);}}})();"
+            "next" -> "(function(){var b=document.querySelector('.ytp-next-button,ytmusic-player-bar #next-button,ytmusic-player-bar [aria-label*=\"Next\"],ytmusic-player-bar [aria-label*=\"Sonraki\"]');if(b){b.click();}else{var v=document.querySelector('video');if(v){v.currentTime=Math.min(v.duration||v.currentTime+10,v.currentTime+10);}}})();"
+            else -> return
+        }
+        webView?.post { webView?.evaluateJavascript(script, null) }
+    }
+
     fun getLiveView(theme: ThemePalette): View = createView(theme, compact = true).also { resumeLivePlayback() }
     fun hasLoaded(): Boolean = webView != null
     fun canGoBack(): Boolean = webView?.canGoBack() == true

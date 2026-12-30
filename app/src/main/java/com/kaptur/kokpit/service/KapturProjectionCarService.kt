@@ -141,7 +141,10 @@ class KapturProjectionCarActivity : CarActivity() {
             onMicClick = { Toast.makeText(this, "Sesli komut için direksiyon tuşu veya telefon mikrofonu", Toast.LENGTH_SHORT).show() },
             onQuickNavigate = { type -> navigateTo(AppScreen.MAP); mapCtrl.navigateSaved(type) },
             getPlaybackService = { PlaybackService.activeInstance },
-            getLiveWebView = { isMusic -> if (isMusic) ymCtrl.getLiveView(currentTheme) else ytCtrl.getLiveView(currentTheme) }
+            getLiveWebView = { isMusic -> if (isMusic) ymCtrl.getLiveView(currentTheme) else ytCtrl.getLiveView(currentTheme) },
+            controlWebMedia = { isMusic, action ->
+                if (isMusic) ymCtrl.controlPlayback(action) else ytCtrl.controlPlayback(action)
+            }
         )
         mapCtrl = MapController(this, locationHelper, scope)
         tvCtrl = TvController(this, scope, { PlaybackService.activeInstance }) { navigateTo(AppScreen.DASHBOARD) }

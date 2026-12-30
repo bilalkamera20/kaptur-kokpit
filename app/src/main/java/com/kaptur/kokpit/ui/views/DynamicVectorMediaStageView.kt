@@ -1,6 +1,8 @@
 package com.kaptur.kokpit.ui.views
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -10,6 +12,7 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.net.Uri
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
@@ -52,6 +55,16 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
     var radioFreq: String = "89.5 MHz"
         set(value) { field = value; invalidate() }
 
+    var homeImageUri: String = ""
+        set(value) {
+            field = value
+            homeBitmap = decodeHomeBitmap(value)
+            invalidate()
+        }
+
+    var greetingName: String = ""
+        set(value) { field = value; invalidate() }
+
     var isPlaying: Boolean = false
         set(value) { field = value; invalidate() }
 
@@ -61,6 +74,7 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
     var onStageClick: (() -> Unit)? = null
 
     private var animPhase = 0f
+    private var homeBitmap: Bitmap? = null
     private val smoothBars = FloatArray(38) { 0.14f }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val s = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
@@ -77,6 +91,22 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
             stepEqualizer()
             invalidate()
             postDelayed(this, 33L)
+        }
+    }
+
+    private fun decodeHomeBitmap(uri: String): Bitmap? {
+        if (uri.isBlank()) return null
+        return try {
+            val parsed = Uri.parse(uri)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(parsed)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            while (bounds.outWidth / sample > 1400 || bounds.outHeight / sample > 1400) sample *= 2
+            val options = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.RGB_565 }
+            context.contentResolver.openInputStream(parsed)?.use { BitmapFactory.decodeStream(it, null, options) }
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -196,21 +226,19 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
         // 4. Flowing decorative harmonic wave lines behind speedometer
         drawFlowingWaves(canvas, w, h, t, isPortraitCard)
 
-        // 5. Modern Front-View Sporty SUV/Crossover Car Vector
-        if (isPortraitCard) {
-            drawHeroCar(canvas, w * 0.36f, h * 0.56f, min(w * 0.56f, h * 0.72f), t)
+        // 5. User-selected car/photo replaces the default vector car when available.
+        val photo = homeBitmap
+        if (photo != null) {
+            drawHomePhoto(canvas, photo, w, h, t)
         } else {
-            drawHeroCar(canvas, w * 0.30f, h * 0.58f, min(w * 0.48f, h * 0.80f), t)
+            if (isPortraitCard) {
+                drawHeroCar(canvas, w * 0.36f, h * 0.56f, min(w * 0.56f, h * 0.72f), t)
+            } else {
+                drawHeroCar(canvas, w * 0.30f, h * 0.58f, min(w * 0.48f, h * 0.80f), t)
+            }
         }
 
-        // 6. Header Title "MEDYA GÖSTERİM ALANI"
-        txt.color = t.accentBright
-        txt.textAlign = Paint.Align.CENTER
-        txt.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        txt.textSize = (h * (if (isPortraitCard) 0.088f else 0.072f)).coerceIn(13f, 26f)
-        txt.setShadowLayer(8f, 0f, 2f, Color.BLACK)
-        canvas.drawText("MEDYA GÖSTERİM ALANI", w * 0.5f, h * (if (isPortraitCard) 0.13f else 0.105f), txt)
-        txt.clearShadowLayer()
+        drawGreeting(canvas, w, h, t)
 
         if (isPortraitCard) {
             drawPortraitHud(canvas, w, h, t)
@@ -219,6 +247,59 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
         }
 
         canvas.restore()
+    }
+
+    private fun drawHomePhoto(c: Canvas, bitmap: Bitmap, w: Float, h: Float, t: ThemePalette) {
+        val dst = RectF(w * 0.025f, h * 0.22f, w * 0.54f, h * 0.94f)
+        val src = RectF(0f, 0f, bitmap.width.toFloat(), bitmap.height.toFloat())
+        val srcRatio = bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1)
+        val dstRatio = dst.width() / dst.height().coerceAtLeast(1f)
+        if (srcRatio > dstRatio) {
+            val cropWidth = bitmap.height * dstRatio
+            val left = (bitmap.width - cropWidth) / 2f
+            src.set(left, 0f, left + cropWidth, bitmap.height.toFloat())
+        } else {
+            val cropHeight = bitmap.width / dstRatio
+            val top = (bitmap.height - cropHeight) / 2f
+            src.set(0f, top, bitmap.width.toFloat(), top + cropHeight)
+        }
+        val radius = UiFactory.dp(context, 13f).toFloat()
+        val clip = Path().apply { addRoundRect(dst, radius, radius, Path.Direction.CW) }
+        c.save()
+        c.clipPath(clip)
+        p.isFilterBitmap = true
+        c.drawBitmap(bitmap, src, dst, p)
+        p.shader = LinearGradient(dst.left, dst.top, dst.left, dst.bottom,
+            intArrayOf(Color.parseColor("#18030A12"), Color.parseColor("#77030A12")),
+            floatArrayOf(0.1f, 1f), Shader.TileMode.CLAMP)
+        c.drawRect(dst, p)
+        p.shader = null
+        s.strokeWidth = UiFactory.dp(context, 1.5f).toFloat()
+        s.color = UiFactory.withAlpha(t.accentBright, 210)
+        c.drawRoundRect(dst, radius, radius, s)
+        c.restore()
+    }
+
+    private fun drawGreeting(c: Canvas, w: Float, h: Float, t: ThemePalette) {
+        val left = w * 0.045f
+        val top = h * 0.045f
+        val box = RectF(left, top, w * 0.47f, top + h * 0.19f)
+        val radius = UiFactory.dp(context, 8f).toFloat()
+        p.color = Color.parseColor("#99030A12")
+        c.drawRoundRect(box, radius, radius, p)
+        txt.textAlign = Paint.Align.LEFT
+        txt.typeface = Typeface.DEFAULT_BOLD
+        txt.color = t.accentBright
+        txt.textSize = (h * 0.072f).coerceIn(12f, 20f)
+        txt.setShadowLayer(4f, 0f, 1f, Color.BLACK)
+        c.drawText("Yolun Açık olsun", box.left + UiFactory.dp(context, 7f), box.top + h * 0.082f, txt)
+        if (greetingName.isNotBlank()) {
+            txt.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+            txt.color = Color.WHITE
+            txt.textSize = (h * 0.056f).coerceIn(10f, 16f)
+            c.drawText(greetingName.take(24), box.left + UiFactory.dp(context, 7f), box.top + h * 0.15f, txt)
+        }
+        txt.clearShadowLayer()
     }
 
     private fun drawLandscapeHud(c: Canvas, w: Float, h: Float, t: ThemePalette) {

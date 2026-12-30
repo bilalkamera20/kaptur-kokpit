@@ -44,7 +44,8 @@ class DashboardController(
     private val onMicClick: () -> Unit,
     private val onQuickNavigate: (String) -> Unit,
     private val getPlaybackService: () -> PlaybackService?,
-    private val getLiveWebView: (isMusic: Boolean) -> View
+    private val getLiveWebView: (isMusic: Boolean) -> View,
+    private val controlWebMedia: (isMusic: Boolean, action: String) -> Unit
 ) {
     private val prefs = KapturApp.instance.prefs
     private var editMode = false
@@ -85,6 +86,7 @@ class DashboardController(
     private var heroSpectrumView: SpectrumView? = null
     private var heroPlayerView: PlayerView? = null
     private var heroMediaLabel: TextView? = null
+    private var homeInlineTitle: TextView? = null
 
     private data class WeatherRefs(
         val title: TextView,
@@ -190,17 +192,29 @@ class DashboardController(
             this.theme = theme
             speedKmh = currentSpeed
             isPlaying = currentIsPlaying
+            homeImageUri = prefs.homeHeroImageUri
+            greetingName = prefs.userName
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
-            onPrevClick = { getPlaybackService()?.skipPrev() }
-            onPlayPauseClick = {
-                val svc = getPlaybackService()
-                if (svc != null && svc.currentUrl.isNotBlank()) svc.togglePlayPause()
-                else onOpenScreen(AppScreen.RADIO)
+            onPrevClick = {
+                if (activeHeroTab == "youtube" || activeHeroTab == "ym") controlWebMedia(activeHeroTab == "ym", "prev")
+                else getPlaybackService()?.skipPrev()
             }
-            onNextClick = { getPlaybackService()?.skipNext() }
+            onPlayPauseClick = {
+                if (activeHeroTab == "youtube" || activeHeroTab == "ym") {
+                    controlWebMedia(activeHeroTab == "ym", "toggle")
+                } else {
+                    val svc = getPlaybackService()
+                    if (svc != null && svc.currentUrl.isNotBlank()) svc.togglePlayPause()
+                    else onOpenScreen(AppScreen.RADIO)
+                }
+            }
+            onNextClick = {
+                if (activeHeroTab == "youtube" || activeHeroTab == "ym") controlWebMedia(activeHeroTab == "ym", "next")
+                else getPlaybackService()?.skipNext()
+            }
             onStageClick = {
                 // Clicking hero opens inline TV/Radio picker or Radio screen cleanly
                 if (getPlaybackService()?.currentIsVideo == true) toggleInlineMedia("tv")
@@ -247,9 +261,13 @@ class DashboardController(
         inlineModeBadge = badge
         frame.addView(badge)
 
-        if (activeHeroTab != "vector") {
-            renderInlineMode(activeHeroTab)
+        val svc = getPlaybackService()
+        val homeMode = when {
+            activeHeroTab == "youtube" || activeHeroTab == "ym" -> activeHeroTab
+            activeHeroTab == "vector" && svc != null && svc.currentIsVideo && svc.currentUrl.isNotBlank() -> "tv"
+            else -> activeHeroTab
         }
+        if (homeMode != "vector") renderInlineMode(homeMode)
         return frame
     }
 
@@ -264,6 +282,7 @@ class DashboardController(
         liveBox.removeAllViews()
         heroPlayerView = null
         heroSpectrumView = null
+        homeInlineTitle = null
 
         if (mode == "vector") {
             liveBox.visibility = View.GONE
@@ -279,19 +298,20 @@ class DashboardController(
 
         when (mode) {
             "tv" -> {
-                val pv = android.view.LayoutInflater.from(context)
-                    .inflate(com.kaptur.kokpit.R.layout.kaptur_player_view, liveBox, false) as PlayerView
-                pv.apply {
-                    useController = true
+                val row = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+                }
+                val pv = PlayerView(context).apply {
+                    useController = false
                     keepScreenOn = true
-                    layoutParams = FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.MATCH_PARENT,
-                        FrameLayout.LayoutParams.MATCH_PARENT
-                    )
-                    if (svc != null && svc.currentIsVideo) player = svc.exoPlayer
+                    player = if (svc?.currentIsVideo == true) svc.exoPlayer else null
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.66f)
                 }
                 heroPlayerView = pv
-                liveBox.addView(pv)
+                row.addView(pv)
+                row.addView(buildHomeMediaInfoPanel("tv", svc?.currentTitle ?: "Canlı Yayın", false))
+                liveBox.addView(row)
             }
             "radio" -> {
                 val wrap = LinearLayout(context).apply {
@@ -319,12 +339,77 @@ class DashboardController(
                 wrap.addView(spec)
                 liveBox.addView(wrap)
             }
+            "youtube", "ym" -> {
+                val web = getLiveWebView(mode == "ym")
+                (web.parent as? ViewGroup)?.removeView(web)
+                val row = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+                }
+                row.addView(web, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.66f))
+                row.addView(buildHomeMediaInfoPanel(mode, if (mode == "ym") "YouTube Müzik" else "YouTube", true))
+                liveBox.addView(row)
+            }
             else -> {
                 liveBox.visibility = View.GONE
                 vStage.visibility = View.VISIBLE
                 activeHeroTab = "vector"
             }
         }
+    }
+
+    private fun buildHomeMediaInfoPanel(mode: String, title: String, isWeb: Boolean): View {
+        val panel = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(UiFactory.dp(context, 5f), UiFactory.dp(context, 4f), UiFactory.dp(context, 5f), UiFactory.dp(context, 4f))
+            setBackgroundColor(Color.parseColor("#E6070B12"))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.34f)
+        }
+        val label = TextView(context).apply {
+            text = title
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(currentTheme.accentBright)
+            gravity = Gravity.CENTER
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        homeInlineTitle = label
+        panel.addView(label)
+        val spectrum = SpectrumView(context).apply {
+            visualizerStyle = prefs.spectrumStyle
+            primaryColor = currentTheme.accentBright
+            secondaryColor = currentTheme.accent
+            getPlaybackService()?.let { attachAudioSession(it.exoPlayer.audioSessionId) }
+            isAnimating = getPlaybackService()?.exoPlayer?.isPlaying == true
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        heroSpectrumView = spectrum
+        panel.addView(spectrum)
+        val controls = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        fun addControl(label: String, action: String) {
+            controls.addView(UiFactory.pillButton(context, label, currentTheme, true) {
+                if (isWeb) controlWebMedia(mode == "ym", action)
+                else when (action) {
+                    "prev" -> getPlaybackService()?.skipPrev()
+                    "toggle" -> getPlaybackService()?.togglePlayPause()
+                    "next" -> getPlaybackService()?.skipNext()
+                }
+            }.apply {
+                textSize = 10f
+                setPadding(UiFactory.dp(context, 5f), UiFactory.dp(context, 4f), UiFactory.dp(context, 5f), UiFactory.dp(context, 4f))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+        }
+        addControl("⏮", "prev")
+        addControl("⏯", "toggle")
+        addControl("⏭", "next")
+        panel.addView(controls)
+        return panel
     }
 
     private fun buildCockpitNavFrame(theme: ThemePalette): FrameLayout {
@@ -714,6 +799,10 @@ class DashboardController(
         rebuildHero()
     }
 
+    fun setHomeWebMediaMode(mode: String) {
+        activeHeroTab = if (mode == "youtube" || mode == "ym") mode else "vector"
+    }
+
     private fun rebuildHero() {
         val tabs = heroTabsBar ?: return
         val content = heroContent ?: return
@@ -765,7 +854,7 @@ class DashboardController(
                     layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP)
                 }
                 val lbl = TextView(context).apply {
-                    text = if (svc?.currentIsVideo == true && svc.currentUrl.isNotBlank()) svc.currentTitle else "Canlı TV (mola.m3u)"
+                    text = if (svc != null && svc.currentIsVideo && svc.currentUrl.isNotBlank()) svc.currentTitle else "Canlı TV (mola.m3u)"
                     textSize = 11f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE); maxLines = 1
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 }
@@ -783,7 +872,7 @@ class DashboardController(
                 }
                 val topRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
                 val lbl = TextView(context).apply {
-                    text = if (svc?.currentIsRadio == true && svc.currentUrl.isNotBlank()) "${svc.currentTitle} • ${SpectrumView.styleName(prefs.spectrumStyle)}" else SpectrumView.styleName(prefs.spectrumStyle)
+                    text = if (svc != null && svc.currentIsRadio && svc.currentUrl.isNotBlank()) "${svc.currentTitle} • ${SpectrumView.styleName(prefs.spectrumStyle)}" else SpectrumView.styleName(prefs.spectrumStyle)
                     textSize = 10.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(currentTheme.accentSecondary); maxLines = 1
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 }
@@ -799,7 +888,7 @@ class DashboardController(
                     primaryColor = currentTheme.accentBright
                     secondaryColor = currentTheme.accent
                     if (svc != null) attachAudioSession(svc.exoPlayer.audioSessionId)
-                    isAnimating = svc?.exoPlayer?.isPlaying == true && svc.currentIsRadio
+                    isAnimating = svc != null && svc.exoPlayer.isPlaying && svc.currentIsRadio
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
                     setOnClickListener {
                         val nextName = cycleStyle()
@@ -882,6 +971,11 @@ class DashboardController(
         }
     }
 
+    fun setHomeHeroImageUri(uri: String) {
+        prefs.homeHeroImageUri = uri
+        vectorMediaStage?.homeImageUri = uri
+    }
+
     fun updateTheme(theme: ThemePalette) {
         currentTheme = theme
         vectorMediaStage?.theme = theme
@@ -927,6 +1021,7 @@ class DashboardController(
         heroSpectrumView?.isAnimating = isPlaying
         if (title.isNotBlank() && activeHeroTab != "youtube" && activeHeroTab != "ym") {
             heroMediaLabel?.text = if (subtitle.isNotBlank()) "$title • $subtitle" else title
+            homeInlineTitle?.text = title
         }
         val svc = getPlaybackService()
         if ((activeHeroTab == "tv" || activeHeroTab == "media") && isVideo && svc != null && heroPlayerView != null) {

@@ -18,6 +18,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -106,8 +107,11 @@ class PlaybackService : MediaBrowserServiceCompat() {
             }
         }
 
+        // Preserve OkHttp for network streams while routing content://, file:// and
+        // other device-local URIs through Media3's matching platform data source.
+        val appDataSourceFactory = DefaultDataSource.Factory(this, dsFactory)
         exoPlayer = ExoPlayer.Builder(this, renderersFactory)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dsFactory))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(appDataSourceFactory))
             .setAudioAttributes(audioAttrs, true)
             .setHandleAudioBecomingNoisy(true)
             .build()

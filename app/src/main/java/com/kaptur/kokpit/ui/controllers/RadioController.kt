@@ -1,6 +1,7 @@
 package com.kaptur.kokpit.ui.controllers
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.text.Editable
@@ -93,9 +94,14 @@ class RadioController(
         root.addView(top)
 
         val body = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = if (context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
+                LinearLayout.VERTICAL
+            } else {
+                LinearLayout.HORIZONTAL
+            }
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         }
+        val isPortrait = context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
 
         // Left: Search + Station List
         val left = LinearLayout(context).apply {
@@ -219,6 +225,28 @@ class RadioController(
         speedView = sv
         right.addView(sv)
         body.addView(right)
+
+        if (isPortrait) {
+            // Phone layout: spectrum first, full-width station list, compact speed dial last.
+            body.removeAllViews()
+            center.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.29f
+            ).apply { bottomMargin = UiFactory.dp(context, 5f) }
+            left.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.71f
+            ).apply { bottomMargin = UiFactory.dp(context, 5f) }
+            right.orientation = LinearLayout.HORIZONTAL
+            right.gravity = Gravity.CENTER
+            right.layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, UiFactory.dp(context, 96f)
+            )
+            sv.layoutParams = LinearLayout.LayoutParams(
+                UiFactory.dp(context, 90f), UiFactory.dp(context, 90f)
+            )
+            body.addView(center)
+            body.addView(left)
+            body.addView(right)
+        }
 
         root.addView(body)
 

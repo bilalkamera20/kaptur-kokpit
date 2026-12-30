@@ -30,6 +30,10 @@ class PrefsManager(context: Context) {
         get() = prefs.getString("custom_logo_uri", "") ?: ""
         set(value) = prefs.edit().putString("custom_logo_uri", value).apply()
 
+    var homeHeroImageUri: String
+        get() = prefs.getString("home_hero_image_uri", "") ?: ""
+        set(value) = prefs.edit().putString("home_hero_image_uri", value).apply()
+
     var wakeWord: String
         get() = prefs.getString("wake_word", "hey kaptur") ?: "hey kaptur"
         set(value) = prefs.edit().putString("wake_word", value.trim().lowercase().ifEmpty { "hey kaptur" }).apply()

@@ -220,6 +220,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val homeHeroImagePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let {
+            try { contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+            prefs.homeHeroImageUri = it.toString()
+            dashboardCtrl.setHomeHeroImageUri(it.toString())
+            Toast.makeText(this, "Ana ekran fotoğrafı kaydedildi!", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private val m3uPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let {
             scope.launch {
@@ -243,6 +252,7 @@ class MainActivity : AppCompatActivity() {
 
     private val mediaFilePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let {
+            try { contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
             val isVid = contentResolver.getType(it)?.startsWith("video") == true
             mediaCtrl.playUri(it.lastPathSegment ?: "Medya", it.toString(), isVid)
         }
@@ -299,7 +309,8 @@ class MainActivity : AppCompatActivity() {
             onMicClick = { triggerVoiceInput() },
             onQuickNavigate = { type -> navigateTo(AppScreen.MAP); mapCtrl.navigateSaved(type) },
             getPlaybackService = { playbackService },
-            getLiveWebView = { isMusic -> if (isMusic) ymCtrl.getLiveView(currentTheme) else ytCtrl.getLiveView(currentTheme) }
+            getLiveWebView = { isMusic -> if (isMusic) ymCtrl.getLiveView(currentTheme) else ytCtrl.getLiveView(currentTheme) },
+            controlWebMedia = { isMusic, action -> if (isMusic) ymCtrl.controlPlayback(action) else ytCtrl.controlPlayback(action) }
         )
         mapCtrl = MapController(this, locationHelper, scope)
         tvCtrl = TvController(this, scope, { playbackService }) { navigateTo(AppScreen.DASHBOARD) }
@@ -333,6 +344,7 @@ class MainActivity : AppCompatActivity() {
             onRequestKeyCapture = { listener -> keyCaptureListener = listener },
             onSaveCurrentSpot = { type, label -> mapCtrl.saveCurrentLocation(type, label) },
             onPickLogoImage = { logoPicker.launch(arrayOf("image/*")) },
+            onPickHeroImage = { homeHeroImagePicker.launch(arrayOf("image/*")) },
             onPickM3uFile = { m3uPicker.launch(arrayOf("*/*")) },
             onPickEzanFile = { ezanPicker.launch(arrayOf("audio/*")) },
             onRefreshData = {
@@ -510,9 +522,9 @@ class MainActivity : AppCompatActivity() {
             background = UiFactory.sidebarBg(this@MainActivity, currentTheme, radiusDp = 18f)
             setPadding(
                 UiFactory.dp(this@MainActivity, 3f),
-                UiFactory.dp(this@MainActivity, 8f),
+                UiFactory.dp(this@MainActivity, if (isLand) 3f else 8f),
                 UiFactory.dp(this@MainActivity, 3f),
-                UiFactory.dp(this@MainActivity, 8f)
+                UiFactory.dp(this@MainActivity, if (isLand) 3f else 8f)
             )
         }
 
@@ -535,14 +547,15 @@ class MainActivity : AppCompatActivity() {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply {
-                    setMargins(UiFactory.dp(this@MainActivity, 2f), UiFactory.dp(this@MainActivity, 1.5f), UiFactory.dp(this@MainActivity, 2f), UiFactory.dp(this@MainActivity, 1.5f))
+                    val verticalGap = if (isLand) 0.5f else 1.5f
+                    setMargins(UiFactory.dp(this@MainActivity, 2f), UiFactory.dp(this@MainActivity, verticalGap), UiFactory.dp(this@MainActivity, 2f), UiFactory.dp(this@MainActivity, verticalGap))
                 }
                 setOnClickListener { d.action() }
             }
             val iconSz = UiFactory.dp(this, when (d.id) {
-                "power" -> if (isLand) 38f else 40f
-                "mic" -> if (isLand) 28f else 30f
-                else -> if (isLand) 24f else 26f
+                "power" -> if (isLand) 34f else 40f
+                "mic" -> if (isLand) 22f else 30f
+                else -> if (isLand) 20f else 26f
             })
             val iconView = CockpitTileIconView(this).apply {
                 iconType = d.iconType
@@ -556,12 +569,14 @@ class MainActivity : AppCompatActivity() {
             if (d.label != null) {
                 lblView = TextView(this).apply {
                     text = d.label
-                    textSize = if (isLand) 8f else 8.4f
+                    textSize = if (isLand) 7.2f else 8.4f
                     gravity = Gravity.CENTER
                     setTextColor(currentTheme.textPrimary)
                     maxLines = 2
-                    setLineSpacing(0f, 0.9f)
-                    setPadding(0, UiFactory.dp(this@MainActivity, 1.5f), 0, 0)
+                    includeFontPadding = false
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setLineSpacing(0f, if (isLand) 0.78f else 0.9f)
+                    setPadding(0, UiFactory.dp(this@MainActivity, if (isLand) 0f else 1.5f), 0, 0)
                 }
                 itemBox.addView(lblView)
             }
@@ -719,6 +734,12 @@ class MainActivity : AppCompatActivity() {
     private fun navigateTo(screen: AppScreen) {
         currentScreen = screen
         prefs.lastScreen = screen.name
+        when (screen) {
+            AppScreen.YOUTUBE -> dashboardCtrl.setHomeWebMediaMode("youtube")
+            AppScreen.YM -> dashboardCtrl.setHomeWebMediaMode("ym")
+            AppScreen.RADIO, AppScreen.TV, AppScreen.IPTV, AppScreen.MEDIA -> dashboardCtrl.setHomeWebMediaMode("vector")
+            else -> Unit
+        }
         updateSidebarHighlights()
         if (screen == AppScreen.DASHBOARD) {
             rebuildLayoutSplit()
@@ -1189,7 +1210,7 @@ class MainActivity : AppCompatActivity() {
         sidebarPanel = buildLeftSidebar()
         contentRow.addView(sidebarPanel, 0)
         updateSidebarHighlights()
-        if (currentScreen == AppScreen.DASHBOARD) rebuildLayoutSplit()
+        if (currentScreen == AppScreen.DASHBOARD) rebuildLayoutSplit() else navigateTo(currentScreen)
     }
 
     @SuppressLint("MissingSuperCall")
