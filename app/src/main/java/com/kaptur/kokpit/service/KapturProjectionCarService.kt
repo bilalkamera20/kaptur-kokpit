@@ -314,7 +314,7 @@ class KapturProjectionCarActivity : CarActivity() {
             ShortcutDef("Medya", CockpitTileIconView.SIDE_MEDIA, AppScreen.MEDIA) { navigateTo(AppScreen.MEDIA) },
             ShortcutDef("Ayarlar", CockpitTileIconView.SIDE_SETTINGS, AppScreen.SETTINGS) { navigateTo(AppScreen.SETTINGS) },
             ShortcutDef(null, CockpitTileIconView.SIDE_MIC, null) { Toast.makeText(this, "Sesli komut için direksiyon tuşunu kullanın", Toast.LENGTH_SHORT).show() },
-            ShortcutDef(null, CockpitTileIconView.SIDE_POWER, null) { AppExitHelper.exitCompletely(this, this@KapturProjectionCarActivity) }
+            ShortcutDef(null, CockpitTileIconView.SIDE_POWER, null) { closeProjectionApp() }
         )
         shortcuts.forEach { shortcut ->
             val box = LinearLayout(this).apply {
@@ -472,6 +472,17 @@ class KapturProjectionCarActivity : CarActivity() {
             }
         }
         row.requestLayout()
+    }
+
+    private fun closeProjectionApp() {
+        AppExitHelper.exitCompletely(this)
+        try {
+            super.onBackPressed()
+        } catch (_: Exception) {
+        }
+        handler.postDelayed({
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }, 250L)
     }
 
     private fun renderDashboard() {
