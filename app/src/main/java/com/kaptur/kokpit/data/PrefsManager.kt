@@ -222,6 +222,18 @@ class PrefsManager(context: Context) {
         }
         set(value) = prefs.edit().putString("dashboard_cards", gson.toJson(value)).apply()
 
+    var cockpitHeroOrder: List<String>
+        get() {
+            val saved = prefs.getString("cockpit_hero_order", "media,navigation").orEmpty()
+                .split(',').filter { it == "media" || it == "navigation" }
+            return (saved + listOf("media", "navigation")).distinct().take(2)
+        }
+        set(value) {
+            val normalized = (value.filter { it == "media" || it == "navigation" } + listOf("media", "navigation"))
+                .distinct().take(2)
+            prefs.edit().putString("cockpit_hero_order", normalized.joinToString(",")).apply()
+        }
+
     fun resetDashboardCards() {
         dashboardCards = defaultDashboardCards()
     }

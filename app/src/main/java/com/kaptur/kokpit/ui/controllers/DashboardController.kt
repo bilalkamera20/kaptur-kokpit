@@ -1,14 +1,14 @@
 package com.kaptur.kokpit.ui.controllers
 
 import android.content.Context
-import android.app.AlertDialog
+import android.content.ClipData
 import android.graphics.Color
 import android.graphics.Typeface
 import android.text.TextUtils
+import android.view.DragEvent
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.CheckBox
 import android.widget.FrameLayout
 import android.widget.GridLayout
 import android.widget.LinearLayout
@@ -51,6 +51,9 @@ class DashboardController(
 ) {
     private val prefs = KapturApp.instance.prefs
     private var editMode = false
+    private var cockpitEditMode = false
+    private var cockpitDraftCards: MutableList<DashboardCardConfig>? = null
+    private var cockpitDraftHeroOrder: MutableList<String>? = null
     var activeHeroTab = "vector" // vector, tv, radio, media, youtube, ym
         private set
 
@@ -62,6 +65,12 @@ class DashboardController(
     private var inlineLiveContainer: FrameLayout? = null
     private var inlineModeBadge: TextView? = null
     private var bottomTilesHost: LinearLayout? = null
+    private var cockpitEditorBar: LinearLayout? = null
+    private var cockpitHeroWrap: LinearLayout? = null
+    private var cockpitMediaFrame: FrameLayout? = null
+    private var cockpitNavFrame: FrameLayout? = null
+    private var cockpitMediaHandle: TextView? = null
+    private var cockpitNavHandle: TextView? = null
     private var weatherCardViews: WeatherRefs? = null
     private var prayerCardViews: PrayerRefs? = null
     private var lastIsLandscape: Boolean = true
@@ -142,19 +151,12 @@ class DashboardController(
         val mediaFrame = buildCockpitMediaFrame(theme)
         val navFrame = buildCockpitNavFrame(theme)
 
-        if (isLandscape) {
-            heroWrap.addView(mediaFrame, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
-                marginEnd = UiFactory.dp(context, 4f)
-            })
-            heroWrap.addView(navFrame, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
-                marginStart = UiFactory.dp(context, 4f)
-            })
-        } else {
-            heroWrap.addView(mediaFrame, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.52f).apply {
-                bottomMargin = UiFactory.dp(context, 5f)
-            })
-            heroWrap.addView(navFrame, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.48f))
-        }
+        cockpitHeroWrap = heroWrap
+        cockpitMediaFrame = mediaFrame
+        cockpitNavFrame = navFrame
+        installHeroDragTargets(mediaFrame, "media")
+        installHeroDragTargets(navFrame, "navigation")
+        arrangeCockpitHeroes(prefs.cockpitHeroOrder)
         root.addView(heroWrap)
 
         // Glowing metallic copper/accent horizontal divider
@@ -165,7 +167,7 @@ class DashboardController(
         }
         root.addView(div)
 
-        // Bottom tiles host: compact editor entry plus responsive 8/4-column card grid.
+        // Bottom tiles host: compact in-place editor plus responsive 8/4-column card grid.
         val tilesHost = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
@@ -177,31 +179,172 @@ class DashboardController(
         bottomTilesHost = tilesHost
         val editorBar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 UiFactory.dp(context, 28f)
             )
             setPadding(UiFactory.dp(context, 2f), 0, UiFactory.dp(context, 2f), UiFactory.dp(context, 2f))
         }
-        editorBar.addView(TextView(context).apply {
-            text = "Kartlar"
-            textSize = 9f
-            setTextColor(theme.textSecondary)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        editorBar.addView(UiFactory.pillButton(context, "Kartları Düzenle", theme) {
-            showCockpitCardEditor()
-        }.apply {
-            textSize = 9f
-            setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 3f), UiFactory.dp(context, 8f), UiFactory.dp(context, 3f))
-        })
+        cockpitEditorBar = editorBar
         tilesHost.addView(editorBar)
+        renderCockpitEditorBar()
         rebuildBottomTiles(isLandscape)
         root.addView(tilesHost)
 
         syncVectorHeroState()
         return root
+    }
+
+    private fun renderCockpitEditorBar() {
+        val bar = cockpitEditorBar ?: return
+        bar.removeAllViews()
+        if (cockpitEditMode) {
+            bar.addView(UiFactory.pillButton(context, "✓", currentTheme, true) {
+                saveCockpitDraft()
+            }.apply { textSize = 15f; setPadding(UiFactory.dp(context, 9f), 0, UiFactory.dp(context, 9f), 0) })
+            bar.addView(UiFactory.pillButton(context, "✕", currentTheme) {
+                cancelCockpitDraft()
+            }.apply {
+                textSize = 14f
+                setPadding(UiFactory.dp(context, 9f), 0, UiFactory.dp(context, 9f), 0)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginStart = UiFactory.dp(context, 5f) }
+            })
+        } else {
+            bar.addView(UiFactory.pillButton(context, "✎", currentTheme) {
+                beginCockpitEdit()
+            }.apply {
+                contentDescription = "Düzenle"
+                textSize = 15f
+                setPadding(UiFactory.dp(context, 9f), 0, UiFactory.dp(context, 9f), 0)
+            })
+        }
+    }
+
+    private fun beginCockpitEdit() {
+        cockpitDraftCards = prefs.dashboardCards.map { it.copy() }.toMutableList()
+        cockpitDraftHeroOrder = prefs.cockpitHeroOrder.toMutableList()
+        cockpitEditMode = true
+        renderCockpitEditorBar()
+        updateCockpitEditChrome()
+        rebuildBottomTiles(lastIsLandscape)
+    }
+
+    private fun saveCockpitDraft() {
+        val cards = cockpitDraftCards ?: prefs.dashboardCards.toMutableList()
+        val heroOrder = cockpitDraftHeroOrder ?: prefs.cockpitHeroOrder.toMutableList()
+        prefs.dashboardCards = cards.toList()
+        prefs.cockpitHeroOrder = heroOrder.toList()
+        cockpitDraftCards = null
+        cockpitDraftHeroOrder = null
+        cockpitEditMode = false
+        renderCockpitEditorBar()
+        updateCockpitEditChrome()
+        arrangeCockpitHeroes(prefs.cockpitHeroOrder)
+        rebuildBottomTiles(lastIsLandscape)
+    }
+
+    private fun cancelCockpitDraft() {
+        cockpitDraftCards = null
+        cockpitDraftHeroOrder = null
+        cockpitEditMode = false
+        renderCockpitEditorBar()
+        updateCockpitEditChrome()
+        arrangeCockpitHeroes(prefs.cockpitHeroOrder)
+        rebuildBottomTiles(lastIsLandscape)
+    }
+
+    private fun updateCockpitEditChrome() {
+        val visibility = if (cockpitEditMode) View.VISIBLE else View.GONE
+        cockpitMediaHandle?.visibility = visibility
+        cockpitNavHandle?.visibility = visibility
+    }
+
+    private fun arrangeCockpitHeroes(order: List<String>) {
+        val wrap = cockpitHeroWrap ?: return
+        val media = cockpitMediaFrame ?: return
+        val nav = cockpitNavFrame ?: return
+        val ordered = (order.filter { it == "media" || it == "navigation" } + listOf("media", "navigation"))
+            .distinct().take(2)
+        wrap.removeAllViews()
+        ordered.forEachIndexed { index, id ->
+            val frame = if (id == "media") media else nav
+            val params = if (lastIsLandscape) {
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                    if (index == 0) marginEnd = UiFactory.dp(context, 4f)
+                    else marginStart = UiFactory.dp(context, 4f)
+                }
+            } else {
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    0,
+                    if (id == "media") 0.52f else 0.48f
+                ).apply {
+                    if (index == 0) bottomMargin = UiFactory.dp(context, 5f)
+                }
+            }
+            wrap.addView(frame, params)
+        }
+        updateCockpitEditChrome()
+    }
+
+    private fun installHeroDragTargets(frame: FrameLayout, heroId: String) {
+        val handle = TextView(context).apply {
+            text = "⠿"
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setTextColor(currentTheme.textPrimary)
+            setPadding(UiFactory.dp(context, 6f), 0, UiFactory.dp(context, 6f), 0)
+            background = UiFactory.glassCardBg(context, Color.parseColor("#CC0A0E16"), currentTheme.accent, 7f, 1f)
+            visibility = if (cockpitEditMode) View.VISIBLE else View.GONE
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                UiFactory.dp(context, 28f),
+                Gravity.TOP or Gravity.START
+            ).apply { setMargins(UiFactory.dp(context, 5f), UiFactory.dp(context, 5f), 0, 0) }
+            setOnLongClickListener { startCockpitDrag(this, "hero:$heroId"); true }
+            if (heroId == "navigation") setOnClickListener { onOpenScreen(AppScreen.MAP) }
+            if (heroId == "navigation") setOnClickListener {
+                if (!cockpitEditMode) onOpenScreen(AppScreen.MAP)
+            }
+        }
+        frame.addView(handle)
+        if (heroId == "media") cockpitMediaHandle = handle else cockpitNavHandle = handle
+        installHeroDropTargets(frame, heroId)
+    }
+
+    private fun installHeroDropTargets(view: View, heroId: String) {
+        view.setOnDragListener { _, event ->
+            when (event.action) {
+                DragEvent.ACTION_DRAG_STARTED -> (event.localState as? String)?.startsWith("hero:") == true
+                DragEvent.ACTION_DROP -> {
+                    val source = (event.localState as? String)?.removePrefix("hero:")
+                    if (source != null && source != heroId) swapCockpitHeroes(source, heroId)
+                    true
+                }
+                else -> true
+            }
+        }
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) installHeroDropTargets(view.getChildAt(index), heroId)
+        }
+    }
+
+    private fun startCockpitDrag(view: View, payload: String) {
+        view.startDrag(ClipData.newPlainText("cockpit", payload), View.DragShadowBuilder(view), payload, 0)
+    }
+
+    private fun swapCockpitHeroes(source: String, target: String) {
+        val order = cockpitDraftHeroOrder ?: return
+        val from = order.indexOf(source)
+        val to = order.indexOf(target)
+        if (from >= 0 && to >= 0) {
+            Collections.swap(order, from, to)
+            arrangeCockpitHeroes(order)
+        }
     }
 
     private fun buildCockpitMediaFrame(theme: ThemePalette): FrameLayout {
@@ -441,7 +584,7 @@ class DashboardController(
             background = UiFactory.beveledPanelBg(context, theme, radiusDp = 16f, strokeDp = 1.8f)
             val pad = UiFactory.dp(context, 3f)
             setPadding(pad, pad, pad, pad)
-            setOnClickListener { onOpenScreen(AppScreen.MAP) }
+            setOnClickListener { if (!cockpitEditMode) onOpenScreen(AppScreen.MAP) }
         }
         val nav = DynamicVectorNavCardView(context).apply {
             this.theme = theme
@@ -451,7 +594,7 @@ class DashboardController(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
-            setOnClickListener { onOpenScreen(AppScreen.MAP) }
+            setOnClickListener { if (!cockpitEditMode) onOpenScreen(AppScreen.MAP) }
         }
         vectorNavCard = nav
         frame.addView(nav)
@@ -465,9 +608,11 @@ class DashboardController(
         prayerCardViews = null
 
         val gap = UiFactory.dp(context, 5f)
-        val specs = cockpitTileSpecs()
-        val configById = prefs.dashboardCards.associateBy { it.id }
-        val visibleSpecs = specs.filter { configById[it.id]?.enabled != false }
+        val activeCards = if (cockpitEditMode) cockpitDraftCards ?: prefs.dashboardCards else prefs.dashboardCards
+        val configById = activeCards.associateBy { it.id }
+        val rankById = activeCards.mapIndexed { index, card -> card.id to index }.toMap()
+        val specs = cockpitTileSpecs().sortedBy { rankById[it.id] ?: Int.MAX_VALUE }
+        val visibleSpecs = if (cockpitEditMode) specs else specs.filter { configById[it.id]?.enabled != false }
         val columns = if (isLandscape) 8 else 4
         val compact = isLandscape
         val rows = mutableListOf<MutableList<Pair<TileSpec, DashboardCardConfig?>>>()
@@ -543,77 +688,14 @@ class DashboardController(
         TileSpec("prayer", "Namaz Vakitleri", "", CockpitTileIconView.ICON_PRAYER_MOSQUE) { handleCardClick("prayer") }
     )
 
-    private fun showCockpitCardEditor() {
-        val specs = cockpitTileSpecs()
-        val savedCards = prefs.dashboardCards.map { it.copy() }
-        val defaults = prefs.defaultDashboardCards().associateBy { it.id }
-        val drafts = specs.associate { spec ->
-            val base = savedCards.firstOrNull { it.id == spec.id } ?: defaults[spec.id]
-                ?: DashboardCardConfig(spec.id, spec.title, spec.subtitle, spec.iconType)
-            spec.id to base.copy()
-        }.toMutableMap()
-
-        val content = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(UiFactory.dp(context, 18f), UiFactory.dp(context, 4f), UiFactory.dp(context, 18f), UiFactory.dp(context, 4f))
+    private fun swapCockpitCards(sourceId: String, targetId: String) {
+        val cards = cockpitDraftCards ?: return
+        val from = cards.indexOfFirst { it.id == sourceId }
+        val to = cards.indexOfFirst { it.id == targetId }
+        if (from >= 0 && to >= 0 && from != to) {
+            Collections.swap(cards, from, to)
+            rebuildBottomTiles(lastIsLandscape)
         }
-        specs.forEach { spec ->
-            val draft = drafts.getValue(spec.id)
-            val section = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(0, UiFactory.dp(context, 5f), 0, UiFactory.dp(context, 5f))
-            }
-            section.addView(CheckBox(context).apply {
-                text = spec.title
-                textSize = 14f
-                setTextColor(currentTheme.textPrimary)
-                isChecked = draft.enabled
-                setOnCheckedChangeListener { _, checked -> draft.enabled = checked }
-            })
-            val controls = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(UiFactory.dp(context, 34f), 0, 0, 0)
-            }
-            val spanButton = smallChip(if (draft.span >= 2) "Geniş" else "Normal") {}.apply {
-                setOnClickListener {
-                    draft.span = if (draft.span >= 2) 1 else 2
-                    text = if (draft.span >= 2) "Geniş" else "Normal"
-                }
-            }
-            val heightButton = smallChip(if (draft.heightScale >= 2) "Yüksek" else "Normal yükseklik") {}.apply {
-                setOnClickListener {
-                    draft.heightScale = if (draft.heightScale >= 2) 1 else 2
-                    text = if (draft.heightScale >= 2) "Yüksek" else "Normal yükseklik"
-                }
-            }
-            controls.addView(spanButton)
-            controls.addView(heightButton, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { marginStart = UiFactory.dp(context, 8f) })
-            section.addView(controls)
-            content.addView(section)
-        }
-        val scroll = ScrollView(context).apply {
-            isFillViewport = true
-            addView(content)
-        }
-        AlertDialog.Builder(context)
-            .setTitle("Kartları Düzenle")
-            .setView(scroll)
-            .setNegativeButton("İptal", null)
-            .setPositiveButton("Kaydet") { _, _ ->
-                val updated = savedCards.toMutableList()
-                specs.forEach { spec ->
-                    val draft = drafts.getValue(spec.id).copy()
-                    val index = updated.indexOfFirst { it.id == spec.id }
-                    if (index >= 0) updated[index] = draft else updated.add(draft)
-                }
-                prefs.dashboardCards = updated
-                rebuildBottomTiles(lastIsLandscape)
-            }
-            .show()
     }
 
     private data class TileSpec(
@@ -633,7 +715,7 @@ class DashboardController(
             val padH = UiFactory.dp(context, if (compact) 4f else 5f)
             val padV = UiFactory.dp(context, if (compact) 6f else 6f)
             setPadding(padH, padV, padH, padV)
-            setOnClickListener { spec.onClick() }
+            setOnClickListener { if (!cockpitEditMode) spec.onClick() }
         }
 
         when (spec.id) {
@@ -772,7 +854,68 @@ class DashboardController(
                 box.addView(subTv)
             }
         }
+        if (cockpitEditMode) {
+            val draft = cockpitDraftCards?.firstOrNull { it.id == spec.id }
+            if (draft != null) {
+                box.alpha = if (draft.enabled) 1f else 0.38f
+                val controls = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                }
+                fun compactChip(label: String, action: () -> Unit) = smallChip(label, action).apply {
+                    textSize = 8f
+                    setPadding(UiFactory.dp(context, 2f), UiFactory.dp(context, 1f), UiFactory.dp(context, 2f), UiFactory.dp(context, 1f))
+                }
+                controls.addView(compactChip(if (draft.enabled) "✓" else "○") {
+                    draft.enabled = !draft.enabled
+                    rebuildBottomTiles(lastIsLandscape)
+                })
+                controls.addView(compactChip("⠿") {}.apply {
+                    contentDescription = "Kartı taşı"
+                    setOnLongClickListener { startCockpitDrag(this, "tile:${spec.id}"); true }
+                }, compactControlParams())
+                controls.addView(compactChip("W${draft.span.coerceIn(1, 2)}") {
+                    draft.span = if (draft.span >= 2) 1 else 2
+                    rebuildBottomTiles(lastIsLandscape)
+                }, compactControlParams())
+                controls.addView(compactChip("H${draft.heightScale.coerceIn(1, 2)}") {
+                    draft.heightScale = if (draft.heightScale >= 2) 1 else 2
+                    rebuildBottomTiles(lastIsLandscape)
+                }, compactControlParams())
+                box.addView(controls, 0, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ))
+                box.setOnLongClickListener { startCockpitDrag(box, "tile:${spec.id}"); true }
+                installTileDropTargets(box, spec.id)
+            }
+        } else {
+            val saved = prefs.dashboardCards.firstOrNull { it.id == spec.id }
+            box.alpha = if (saved?.enabled == false) 0.38f else 1f
+        }
         return box
+    }
+
+    private fun compactControlParams() = LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.WRAP_CONTENT,
+        LinearLayout.LayoutParams.WRAP_CONTENT
+    ).apply { marginStart = UiFactory.dp(context, 2f) }
+
+    private fun installTileDropTargets(view: View, targetId: String) {
+        view.setOnDragListener { _, event ->
+            when (event.action) {
+                DragEvent.ACTION_DRAG_STARTED -> (event.localState as? String)?.startsWith("tile:") == true
+                DragEvent.ACTION_DROP -> {
+                    val source = (event.localState as? String)?.removePrefix("tile:")
+                    if (source != null && source != targetId) swapCockpitCards(source, targetId)
+                    true
+                }
+                else -> true
+            }
+        }
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) installTileDropTargets(view.getChildAt(index), targetId)
+        }
     }
 
     private fun refreshWeatherCardUi() {
@@ -1113,6 +1256,7 @@ class DashboardController(
         (vectorNavCard?.parent as? View)?.background = UiFactory.beveledPanelBg(context, theme, radiusDp = 16f, strokeDp = 1.8f)
         inlineModeBadge?.setTextColor(theme.accentBright)
         inlineModeBadge?.background = UiFactory.glassCardBg(context, Color.parseColor("#99090604"), UiFactory.withAlpha(theme.accent, 180), 10f, 1f)
+        renderCockpitEditorBar()
         rebuildBottomTiles(lastIsLandscape)
         rebuildHero()
         rebuildEditBar()

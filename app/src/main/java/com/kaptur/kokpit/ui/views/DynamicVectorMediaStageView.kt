@@ -272,7 +272,7 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
         val sourceRect = Rect(src.left.toInt(), src.top.toInt(), src.right.toInt(), src.bottom.toInt())
         c.drawBitmap(bitmap, sourceRect, dst, p)
         p.shader = LinearGradient(dst.left, dst.top, dst.left, dst.bottom,
-            intArrayOf(Color.parseColor("#18030A12"), Color.parseColor("#77030A12")),
+            intArrayOf(Color.parseColor("#10030A12"), Color.parseColor("#30030A12")),
             floatArrayOf(0.1f, 1f), Shader.TileMode.CLAMP)
         c.drawRect(dst, p)
         p.shader = null
@@ -284,24 +284,46 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
 
     private fun drawGreeting(c: Canvas, w: Float, h: Float, t: ThemePalette) {
         val left = w * 0.045f
-        val top = h * 0.045f
-        val box = RectF(left, top, w * 0.47f, top + h * 0.19f)
+        val top = h * (if (homeBitmap != null) 0.245f else 0.045f)
+        val box = RectF(left, top, w * 0.47f, top + h * 0.12f)
         val radius = UiFactory.dp(context, 8f).toFloat()
-        p.color = Color.parseColor("#99030A12")
+        p.color = Color.parseColor("#22030A12")
         c.drawRoundRect(box, radius, radius, p)
+        val textLeft = box.left + UiFactory.dp(context, 7f)
+        val textRight = box.right - UiFactory.dp(context, 7f)
+        val availableWidth = (textRight - textLeft).coerceAtLeast(0f)
+        c.save()
+        c.clipRect(textLeft, box.top, textRight, box.bottom)
         txt.textAlign = Paint.Align.LEFT
         txt.typeface = Typeface.DEFAULT_BOLD
         txt.color = t.accentBright
-        txt.textSize = (h * 0.072f).coerceIn(12f, 20f)
-        txt.setShadowLayer(4f, 0f, 1f, Color.BLACK)
-        c.drawText("Yolun Açık olsun", box.left + UiFactory.dp(context, 7f), box.top + h * 0.082f, txt)
+        txt.textSize = (h * 0.038f).coerceIn(9f, 16f)
+        txt.setShadowLayer(2f, 0f, 1f, Color.BLACK)
+        c.drawText(ellipsizeSingleLine("Yolun Açık olsun", txt, availableWidth), textLeft, box.top + h * 0.044f, txt)
         if (greetingName.isNotBlank()) {
             txt.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             txt.color = Color.WHITE
-            txt.textSize = (h * 0.056f).coerceIn(10f, 16f)
-            c.drawText(greetingName.take(24), box.left + UiFactory.dp(context, 7f), box.top + h * 0.15f, txt)
+            txt.textSize = (h * 0.038f).coerceIn(9f, 15f)
+            c.drawText(ellipsizeSingleLine(greetingName, txt, availableWidth), textLeft, box.top + h * 0.096f, txt)
         }
         txt.clearShadowLayer()
+        c.restore()
+    }
+
+    private fun ellipsizeSingleLine(text: String, paint: Paint, maxWidth: Float): String {
+        if (paint.measureText(text) <= maxWidth) return text
+        val ellipsis = "…"
+        if (paint.measureText(ellipsis) > maxWidth) return ""
+        var end = text.length
+        while (end > 0) {
+            end -= 1
+            if (end > 0 && end < text.length && Character.isHighSurrogate(text[end - 1]) && Character.isLowSurrogate(text[end])) {
+                end -= 1
+            }
+            val candidate = text.substring(0, end).trimEnd() + ellipsis
+            if (paint.measureText(candidate) <= maxWidth) return candidate
+        }
+        return ellipsis
     }
 
     private fun drawLandscapeHud(c: Canvas, w: Float, h: Float, t: ThemePalette) {
@@ -347,8 +369,9 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
         val dialCy = h * 0.43f
         drawMiniSpeedDial(c, dialCx, dialCy, dialSz * 0.46f, t)
 
-        // Bottom full-width rising equalizer bars
-        drawEqualizerBars(c, w * 0.30f, w * 0.96f, h * 0.94f, h * 0.22f, mirror = false, t = t)
+        // Keep the photo unobstructed while retaining the full spectrum when no photo is selected.
+        val eqLeft = if (homeBitmap != null) w * 0.56f else w * 0.30f
+        drawEqualizerBars(c, eqLeft, w * 0.96f, h * 0.94f, h * 0.22f, mirror = false, t = t)
 
         // Bottom-left scrim behind radio readout & controls
         p.shader = LinearGradient(

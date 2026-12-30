@@ -39,6 +39,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowCompat
 import com.kaptur.kokpit.KapturApp
 import com.kaptur.kokpit.R
 import com.kaptur.kokpit.data.AppScreen
@@ -51,6 +52,7 @@ import com.kaptur.kokpit.service.PlaybackService
 import com.kaptur.kokpit.service.WakeWordService
 import com.kaptur.kokpit.ui.controllers.DashboardController
 import com.kaptur.kokpit.ui.controllers.MapController
+import com.kaptur.kokpit.ui.controllers.MapMediaControls
 import com.kaptur.kokpit.ui.controllers.MediaController
 import com.kaptur.kokpit.ui.controllers.RadioController
 import com.kaptur.kokpit.ui.controllers.SettingsController
@@ -92,6 +94,8 @@ class MainActivity : AppCompatActivity() {
 
     private var currentTheme: ThemePalette = Themes.byId("copper")
     private var currentScreen: AppScreen = AppScreen.DASHBOARD
+    private var lastActiveMediaScreen: AppScreen = AppScreen.RADIO
+    private var preMapDockVisibility: Int? = null
     private var currentStreet = "Mevcut Yol"
     private var currentBearing = 28f
 
@@ -172,6 +176,7 @@ class MainActivity : AppCompatActivity() {
                     dockPlayBtn?.text = if (playing) "⏸" else "▶"
                     dashboardCtrl.updatePlaybackState(title, sub, playing, isVideo)
                     radioCtrl.updatePlaybackState(title, playing)
+                    mapCtrl.refreshMediaControls()
                 }
             }
             svc.onError = { msg ->
@@ -312,7 +317,11 @@ class MainActivity : AppCompatActivity() {
             getLiveWebView = { isMusic -> if (isMusic) ymCtrl.getLiveView(currentTheme) else ytCtrl.getLiveView(currentTheme) },
             controlWebMedia = { isMusic, action -> if (isMusic) ymCtrl.controlPlayback(action) else ytCtrl.controlPlayback(action) }
         )
-        mapCtrl = MapController(this, locationHelper, scope)
+        mapCtrl = MapController(
+            this, locationHelper, scope,
+            getMediaControls = { currentMapMediaControls() },
+            onBackToCockpit = { navigateTo(AppScreen.DASHBOARD) }
+        )
         tvCtrl = TvController(this, scope, { playbackService }) { navigateTo(AppScreen.DASHBOARD) }
         radioCtrl = RadioController(this, scope, { playbackService }, { navigateTo(AppScreen.DASHBOARD) }, { triggerVoiceInput() })
         mediaCtrl = MediaController(this, scope, { playbackService }, { mediaFilePicker.launch(arrayOf("audio/*", "video/*")) }) { navigateTo(AppScreen.DASHBOARD) }
@@ -353,6 +362,39 @@ class MainActivity : AppCompatActivity() {
                 scope.launch { app.m3uRepo.loadChannels(forceRefresh = true) }
             },
             onBack = { navigateTo(AppScreen.DASHBOARD) }
+        )
+    }
+
+    private fun currentMapMediaControls(): MapMediaControls {
+        val screen = lastActiveMediaScreen
+        val isWeb = screen == AppScreen.YOUTUBE || screen == AppScreen.YM
+        val service = playbackService ?: PlaybackService.activeInstance
+        val source = when (screen) {
+            AppScreen.TV -> "TV"
+            AppScreen.IPTV -> "IPTV"
+            AppScreen.MEDIA -> "Medya"
+            AppScreen.YOUTUBE -> "YouTube"
+            AppScreen.YM -> "YouTube Müzik"
+            else -> "Radyo"
+        }
+        val title = if (isWeb) source else service?.currentTitle?.takeIf { it.isNotBlank() } ?: source
+        return MapMediaControls(
+            sourceLabel = source,
+            title = title,
+            isPlaying = if (isWeb) true else service?.exoPlayer?.isPlaying == true,
+            audioSessionId = if (isWeb) null else service?.exoPlayer?.audioSessionId,
+            onPrevious = {
+                if (isWeb) (if (screen == AppScreen.YM) ymCtrl else ytCtrl).controlPlayback("prev")
+                else service?.skipPrev()
+            },
+            onToggle = {
+                if (isWeb) (if (screen == AppScreen.YM) ymCtrl else ytCtrl).controlPlayback("toggle")
+                else service?.togglePlayPause()
+            },
+            onNext = {
+                if (isWeb) (if (screen == AppScreen.YM) ymCtrl else ytCtrl).controlPlayback("next")
+                else service?.skipNext()
+            }
         )
     }
 
@@ -733,6 +775,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun navigateTo(screen: AppScreen) {
         currentScreen = screen
+        mapCtrl.setMediaControlsActive(screen == AppScreen.MAP)
+        if (screen == AppScreen.RADIO || screen == AppScreen.TV || screen == AppScreen.IPTV ||
+            screen == AppScreen.MEDIA || screen == AppScreen.YOUTUBE || screen == AppScreen.YM
+        ) lastActiveMediaScreen = screen
         prefs.lastScreen = screen.name
         when (screen) {
             AppScreen.YOUTUBE -> dashboardCtrl.setHomeWebMediaMode("youtube")
@@ -741,6 +787,7 @@ class MainActivity : AppCompatActivity() {
             else -> Unit
         }
         updateSidebarHighlights()
+        setMapImmersiveChrome(screen == AppScreen.MAP)
         if (screen == AppScreen.DASHBOARD) {
             rebuildLayoutSplit()
             return
@@ -765,7 +812,42 @@ class MainActivity : AppCompatActivity() {
         }
         (view.parent as? ViewGroup)?.removeView(view)
         bodyContainer.addView(view, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
-        if (screen == AppScreen.MAP) mapCtrl.invalidateMapSize()
+        if (screen == AppScreen.MAP) {
+            mapCtrl.refreshMediaControls()
+            mapCtrl.invalidateMapSize()
+        }
+    }
+
+    private fun setMapImmersiveChrome(immersive: Boolean) {
+        if (!::topBar.isInitialized || !::contentRow.isInitialized || !::sidebarPanel.isInitialized) return
+        topBar.visibility = if (immersive) View.GONE else View.VISIBLE
+        sidebarPanel.visibility = if (immersive) View.GONE else View.VISIBLE
+        if (immersive) {
+            if (preMapDockVisibility == null && ::dockBar.isInitialized) preMapDockVisibility = dockBar.visibility
+            if (::dockBar.isInitialized) dockBar.visibility = View.GONE
+            contentRow.setPadding(0, 0, 0, 0)
+            (bodyContainer.layoutParams as? LinearLayout.LayoutParams)?.apply {
+                marginStart = 0
+                topMargin = 0
+                bottomMargin = 0
+            }
+            WindowCompat.getInsetsController(window, shellContainer).apply {
+                systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                hide(WindowInsetsCompat.Type.systemBars())
+            }
+        } else {
+            contentRow.setPadding(
+                UiFactory.dp(this, 5f), UiFactory.dp(this, 3f),
+                UiFactory.dp(this, 5f), UiFactory.dp(this, 4f)
+            )
+            (bodyContainer.layoutParams as? LinearLayout.LayoutParams)?.apply {
+                marginStart = UiFactory.dp(this@MainActivity, 4f)
+            }
+            preMapDockVisibility?.let { if (::dockBar.isInitialized) dockBar.visibility = it }
+            preMapDockVisibility = null
+            WindowCompat.getInsetsController(window, shellContainer).show(WindowInsetsCompat.Type.systemBars())
+        }
+        contentRow.requestLayout()
     }
 
     private var kokpitClusterView: com.kaptur.kokpit.ui.views.KokpitClusterView? = null

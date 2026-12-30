@@ -26,15 +26,28 @@ import com.kaptur.kokpit.data.RouteInfo
 import com.kaptur.kokpit.data.SavedPlace
 import com.kaptur.kokpit.data.ThemePalette
 import com.kaptur.kokpit.ui.views.UiFactory
+import com.kaptur.kokpit.ui.views.SpectrumView
 import com.kaptur.kokpit.util.LocationHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
+data class MapMediaControls(
+    val sourceLabel: String = "",
+    val title: String = "",
+    val isPlaying: Boolean = false,
+    val audioSessionId: Int? = null,
+    val onPrevious: () -> Unit = {},
+    val onToggle: () -> Unit = {},
+    val onNext: () -> Unit = {}
+)
+
 class MapController(
     private val context: Context,
     private val locationHelper: LocationHelper,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val getMediaControls: () -> MapMediaControls? = { null },
+    private val onBackToCockpit: () -> Unit = {}
 ) {
     private val prefs = KapturApp.instance.prefs
     private val gson = Gson()
@@ -50,6 +63,12 @@ class MapController(
     private var routeTitle: TextView? = null
     private var routeDetail: TextView? = null
     private var searchInput: EditText? = null
+    private var mediaSourceLabel: TextView? = null
+    private var mediaTitle: TextView? = null
+    private var mediaPlayPause: TextView? = null
+    private var mediaSpectrum: SpectrumView? = null
+    private var mediaPanel: LinearLayout? = null
+    private var mediaControlsActive = false
     private var currentTheme: ThemePalette = com.kaptur.kokpit.data.Themes.byId(prefs.themeId)
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -131,6 +150,8 @@ class MapController(
         topBar.addView(UiFactory.pillButton(context, "🚗", theme) { navigateSaved("car") }.apply {
             setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 5f), UiFactory.dp(context, 8f), UiFactory.dp(context, 5f))
         })
+        topBar.addView(space(4f))
+        topBar.addView(UiFactory.pillButton(context, "⌂ Kokpit", theme, true) { onBackToCockpit() })
         topBar.addView(space(4f))
         topBar.addView(UiFactory.pillButton(context, "Ara", theme, true) { navigateToQuery(input.text.toString()) })
         root.addView(topBar)
@@ -232,7 +253,7 @@ class MapController(
             background = UiFactory.beveledPanelBg(context, theme, 20f, 1.4f, fillOverride = UiFactory.withAlpha(theme.bgTop, 228))
         }
         speedPill = TextView(context).apply {
-            text = "0 km/s"
+            text = "0 km/h"
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(theme.accentBright)
@@ -273,6 +294,72 @@ class MapController(
 
         root.addView(bottomWrap)
 
+        // Compact active-media card, centered in the map's open space and clear of top/bottom controls.
+        val screenWidthDp = context.resources.displayMetrics.widthPixels /
+            context.resources.displayMetrics.density
+        val dialSizeDp = (screenWidthDp * 0.44f).coerceIn(150f, 174f)
+        val mediaWidthDp = (screenWidthDp - dialSizeDp - 34f).coerceAtMost(220f).coerceAtLeast(120f)
+        val mediaCard = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 7f), UiFactory.dp(context, 8f), UiFactory.dp(context, 7f))
+            background = UiFactory.beveledPanelBg(context, theme, 18f, 1.4f, fillOverride = UiFactory.withAlpha(theme.bgTop, 232))
+            layoutParams = FrameLayout.LayoutParams(
+                UiFactory.dp(context, mediaWidthDp),
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.START or Gravity.CENTER_VERTICAL
+            ).apply { setMargins(UiFactory.dp(context, 10f), 0, 0, 0) }
+        }
+        val sourceLabel = TextView(context).apply {
+            text = "MEDIA"
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(theme.accentBright)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        val titleLabel = TextView(context).apply {
+            text = "No active media"
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(theme.textPrimary)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        val spectrum = SpectrumView(context).apply {
+            visualizerStyle = SpectrumView.STYLE_WINAMP_BARS
+            primaryColor = theme.accentBright
+            secondaryColor = theme.accentSecondary
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                UiFactory.dp(context, 48f)
+            ).apply {
+                topMargin = UiFactory.dp(context, 2f)
+                bottomMargin = UiFactory.dp(context, 2f)
+            }
+        }
+        val mediaButtons = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val previousButton = mediaButton("‹‹", "Previous track", theme) { getMediaControls()?.onPrevious?.invoke() }
+        val playPauseButton = mediaButton("▶", "Play", theme) { getMediaControls()?.onToggle?.invoke() }
+        val nextButton = mediaButton("››", "Next track", theme) { getMediaControls()?.onNext?.invoke() }
+        listOf(previousButton, playPauseButton, nextButton).forEachIndexed { index, button ->
+            mediaButtons.addView(button, LinearLayout.LayoutParams(0, UiFactory.dp(context, 34f), 1f).apply {
+                if (index < 2) marginEnd = UiFactory.dp(context, 4f)
+            })
+        }
+        mediaCard.addView(sourceLabel)
+        mediaCard.addView(titleLabel)
+        mediaCard.addView(spectrum)
+        mediaCard.addView(mediaButtons)
+        mediaSourceLabel = sourceLabel
+        mediaTitle = titleLabel
+        mediaPlayPause = playPauseButton
+        mediaSpectrum = spectrum
+        mediaPanel = mediaCard
+        root.addView(mediaCard)
+
         // Floating live Speedometer Dial alongside the map!
         val dial = com.kaptur.kokpit.ui.views.SpeedometerView(context).apply {
             style = com.kaptur.kokpit.ui.views.SpeedometerView.STYLE_ARC
@@ -282,7 +369,7 @@ class MapController(
             trackColor = theme.gaugeTrack
             speedKmh = locationHelper.speedKmh
             compass = locationHelper.compassText()
-            val sz = UiFactory.dp(context, 94f)
+            val sz = UiFactory.dp(context, dialSizeDp)
             layoutParams = FrameLayout.LayoutParams(sz, sz, Gravity.END or Gravity.CENTER_VERTICAL).apply {
                 setMargins(0, UiFactory.dp(context, 10f), UiFactory.dp(context, 8f), 0)
             }
@@ -290,8 +377,21 @@ class MapController(
         mapSpeedDial = dial
         root.addView(dial)
 
+        refreshMediaControls()
         return root
     }
+
+    private fun mediaButton(label: String, description: String, theme: ThemePalette, onClick: () -> Unit) =
+        TextView(context).apply {
+            text = label
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(theme.textPrimary)
+            contentDescription = description
+            background = UiFactory.beveledPanelBg(context, theme, 12f, 1.1f, fillOverride = UiFactory.withAlpha(theme.bgTop, 236))
+            setOnClickListener { onClick() }
+        }
 
     private fun smallMapBtn(label: String, onClick: () -> Unit): TextView = TextView(context).apply {
         text = label
@@ -308,7 +408,7 @@ class MapController(
     }
 
     fun updateLocation(lat: Double, lon: Double, speedKmh: Float, bearing: Float, street: String) {
-        speedPill?.text = "${speedKmh.toInt()} km/s"
+        speedPill?.text = "${speedKmh.toInt()} km/h"
         mapSpeedDial?.speedKmh = speedKmh
         mapSpeedDial?.compass = locationHelper.compassText()
         streetLabel?.text = street
@@ -321,6 +421,36 @@ class MapController(
             locationHelper.gForce
         )
         if (mapReady) eval("updateLocation($lat, $lon, $bearing, $speedKmh)")
+        refreshMediaControls()
+    }
+
+    /** Refreshes the source, title, playback state, and visualizer session from the supplied provider. */
+    fun refreshMediaControls() {
+        val controls = getMediaControls()
+        mediaSourceLabel?.text = controls?.sourceLabel?.takeIf { it.isNotBlank() } ?: "MEDIA"
+        mediaTitle?.text = controls?.title?.takeIf { it.isNotBlank() }
+            ?: if (controls == null) "No active media" else "Unknown track"
+        mediaPlayPause?.apply {
+            text = if (controls?.isPlaying == true) "Ⅱ" else "▶"
+            contentDescription = if (controls?.isPlaying == true) "Pause" else "Play"
+        }
+        mediaSpectrum?.apply {
+            attachAudioSession(controls?.audioSessionId ?: 0)
+            isAnimating = mediaControlsActive && controls?.isPlaying == true
+        }
+        val buttons = mediaPanel?.getChildAt(3) as? LinearLayout
+        for (index in 0 until (buttons?.childCount ?: 0)) {
+            buttons?.getChildAt(index)?.apply {
+                isEnabled = controls != null
+                alpha = if (controls != null) 1f else 0.55f
+            }
+        }
+    }
+
+    fun setMediaControlsActive(active: Boolean) {
+        if (mediaControlsActive == active) return
+        mediaControlsActive = active
+        refreshMediaControls()
     }
 
     fun invalidateMapSize() {

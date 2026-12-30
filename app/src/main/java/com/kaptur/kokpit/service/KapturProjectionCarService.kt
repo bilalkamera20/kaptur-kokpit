@@ -25,6 +25,7 @@ import com.kaptur.kokpit.data.ThemePalette
 import com.kaptur.kokpit.data.Themes
 import com.kaptur.kokpit.ui.controllers.DashboardController
 import com.kaptur.kokpit.ui.controllers.MapController
+import com.kaptur.kokpit.ui.controllers.MapMediaControls
 import com.kaptur.kokpit.ui.controllers.MediaController
 import com.kaptur.kokpit.ui.controllers.RadioController
 import com.kaptur.kokpit.ui.controllers.TvController
@@ -63,10 +64,14 @@ class KapturProjectionCarActivity : CarActivity() {
     private lateinit var locationHelper: LocationHelper
     private var currentTheme: ThemePalette = Themes.byId("gold")
     private var currentScreen: AppScreen = AppScreen.DASHBOARD
+    private var lastActiveMediaScreen: AppScreen = AppScreen.RADIO
     private var currentStreet = "Mevcut Yol"
 
     private lateinit var rootFrame: FrameLayout
     private lateinit var bodyContainer: LinearLayout
+    private var topHeader: View? = null
+    private var contentRow: LinearLayout? = null
+    private var shortcutRail: View? = null
     private var clockLabel: TextView? = null
     private var dateLabel: TextView? = null
     private var headerSpeedView: SpeedometerView? = null
@@ -135,6 +140,7 @@ class KapturProjectionCarActivity : CarActivity() {
             handler.post {
                 dashboardCtrl.updatePlaybackState(title, sub, playing, isVideo)
                 radioCtrl.updatePlaybackState(title, playing)
+                mapCtrl.refreshMediaControls()
             }
         }
     }
@@ -163,12 +169,49 @@ class KapturProjectionCarActivity : CarActivity() {
                 if (isMusic) ymCtrl.controlPlayback(action) else ytCtrl.controlPlayback(action)
             }
         )
-        mapCtrl = MapController(this, locationHelper, scope)
+        mapCtrl = MapController(
+            this, locationHelper, scope,
+            getMediaControls = { currentMapMediaControls() },
+            onBackToCockpit = { navigateTo(AppScreen.DASHBOARD) }
+        )
         tvCtrl = TvController(this, scope, { PlaybackService.activeInstance }) { navigateTo(AppScreen.DASHBOARD) }
         radioCtrl = RadioController(this, scope, { PlaybackService.activeInstance }, { navigateTo(AppScreen.DASHBOARD) }) {}
         mediaCtrl = MediaController(this, scope, { PlaybackService.activeInstance }, {}) { navigateTo(AppScreen.DASHBOARD) }
         ytCtrl = WebMediaController(this, false, { navigateTo(AppScreen.DASHBOARD) }) {}
         ymCtrl = WebMediaController(this, true, { navigateTo(AppScreen.DASHBOARD) }) {}
+    }
+
+    private fun currentMapMediaControls(): MapMediaControls {
+        val screen = lastActiveMediaScreen
+        val isWeb = screen == AppScreen.YOUTUBE || screen == AppScreen.YM
+        val service = PlaybackService.activeInstance
+        val source = when (screen) {
+            AppScreen.TV -> "TV"
+            AppScreen.IPTV -> "IPTV"
+            AppScreen.MEDIA -> "Medya"
+            AppScreen.YOUTUBE -> "YouTube"
+            AppScreen.YM -> "YouTube Müzik"
+            else -> "Radyo"
+        }
+        val title = if (isWeb) source else service?.currentTitle?.takeIf { it.isNotBlank() } ?: source
+        return MapMediaControls(
+            sourceLabel = source,
+            title = title,
+            isPlaying = if (isWeb) true else service?.exoPlayer?.isPlaying == true,
+            audioSessionId = if (isWeb) null else service?.exoPlayer?.audioSessionId,
+            onPrevious = {
+                if (isWeb) (if (screen == AppScreen.YM) ymCtrl else ytCtrl).controlPlayback("prev")
+                else service?.skipPrev()
+            },
+            onToggle = {
+                if (isWeb) (if (screen == AppScreen.YM) ymCtrl else ytCtrl).controlPlayback("toggle")
+                else service?.togglePlayPause()
+            },
+            onNext = {
+                if (isWeb) (if (screen == AppScreen.YM) ymCtrl else ytCtrl).controlPlayback("next")
+                else service?.skipNext()
+            }
+        )
     }
 
     private fun buildCarUi() {
@@ -193,6 +236,7 @@ class KapturProjectionCarActivity : CarActivity() {
             setPadding(UiFactory.dp(this@KapturProjectionCarActivity, 10f), UiFactory.dp(this@KapturProjectionCarActivity, 6f), UiFactory.dp(this@KapturProjectionCarActivity, 10f), UiFactory.dp(this@KapturProjectionCarActivity, 6f))
             background = UiFactory.glassCardBg(this@KapturProjectionCarActivity, currentTheme.cardBg, currentTheme.cardStroke, 0f, 0.8f)
         }
+        topHeader = top
         val logo = ImageView(this).apply {
             setImageResource(R.drawable.kaptur_emblem)
             val sz = UiFactory.dp(this@KapturProjectionCarActivity, 36f)
@@ -232,7 +276,10 @@ class KapturProjectionCarActivity : CarActivity() {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
             setPadding(UiFactory.dp(this@KapturProjectionCarActivity, 5f), UiFactory.dp(this@KapturProjectionCarActivity, 3f), UiFactory.dp(this@KapturProjectionCarActivity, 5f), UiFactory.dp(this@KapturProjectionCarActivity, 4f))
         }
-        contentRow.addView(buildShortcutRail())
+        this.contentRow = contentRow
+        val rail = buildShortcutRail()
+        shortcutRail = rail
+        contentRow.addView(rail)
         bodyContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
@@ -267,7 +314,7 @@ class KapturProjectionCarActivity : CarActivity() {
             ShortcutDef("Medya", CockpitTileIconView.SIDE_MEDIA, AppScreen.MEDIA) { navigateTo(AppScreen.MEDIA) },
             ShortcutDef("Ayarlar", CockpitTileIconView.SIDE_SETTINGS, AppScreen.SETTINGS) { navigateTo(AppScreen.SETTINGS) },
             ShortcutDef(null, CockpitTileIconView.SIDE_MIC, null) { Toast.makeText(this, "Sesli komut için direksiyon tuşunu kullanın", Toast.LENGTH_SHORT).show() },
-            ShortcutDef(null, CockpitTileIconView.SIDE_POWER, null) { AppExitHelper.exitCompletely(this, null) }
+            ShortcutDef(null, CockpitTileIconView.SIDE_POWER, null) { AppExitHelper.exitCompletely(this, this@KapturProjectionCarActivity) }
         )
         shortcuts.forEach { shortcut ->
             val box = LinearLayout(this).apply {
@@ -367,7 +414,12 @@ class KapturProjectionCarActivity : CarActivity() {
 
     private fun navigateTo(screen: AppScreen) {
         currentScreen = screen
+        mapCtrl.setMediaControlsActive(screen == AppScreen.MAP)
+        if (screen == AppScreen.RADIO || screen == AppScreen.TV || screen == AppScreen.IPTV ||
+            screen == AppScreen.MEDIA || screen == AppScreen.YOUTUBE || screen == AppScreen.YM
+        ) lastActiveMediaScreen = screen
         updateShortcutHighlights()
+        setMapImmersiveChrome(screen == AppScreen.MAP)
         if (screen == AppScreen.DASHBOARD) {
             renderDashboard()
             return
@@ -393,7 +445,33 @@ class KapturProjectionCarActivity : CarActivity() {
         }
         (view.parent as? ViewGroup)?.removeView(view)
         bodyContainer.addView(view, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
-        if (screen == AppScreen.MAP) mapCtrl.invalidateMapSize()
+        if (screen == AppScreen.MAP) {
+            mapCtrl.refreshMediaControls()
+            mapCtrl.invalidateMapSize()
+        }
+    }
+
+    private fun setMapImmersiveChrome(immersive: Boolean) {
+        topHeader?.visibility = if (immersive) View.GONE else View.VISIBLE
+        shortcutRail?.visibility = if (immersive) View.GONE else View.VISIBLE
+        val row = contentRow ?: return
+        if (immersive) {
+            row.setPadding(0, 0, 0, 0)
+            (bodyContainer.layoutParams as? LinearLayout.LayoutParams)?.apply {
+                marginStart = 0
+                topMargin = 0
+                bottomMargin = 0
+            }
+        } else {
+            row.setPadding(
+                UiFactory.dp(this, 5f), UiFactory.dp(this, 3f),
+                UiFactory.dp(this, 5f), UiFactory.dp(this, 4f)
+            )
+            (bodyContainer.layoutParams as? LinearLayout.LayoutParams)?.apply {
+                marginStart = UiFactory.dp(this@KapturProjectionCarActivity, 4f)
+            }
+        }
+        row.requestLayout()
     }
 
     private fun renderDashboard() {
