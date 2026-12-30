@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Kaptur Kokpit</string>
+    <string name="car_projection_name">Kaptur Araç Kokpiti</string>
     <string name="default_brand_name">KAPTUR</string>
     <string name="default_signature">Kaptur Kokpit</string>
     <string name="default_wake_word">hey kaptur</string>

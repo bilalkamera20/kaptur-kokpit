@@ -1,6 +1,7 @@
 package com.kaptur.kokpit.service
 
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
@@ -87,6 +88,11 @@ class KapturProjectionCarActivity : CarActivity() {
     private var stageView: View? = null
     private var mapView: View? = null
     private var tvView: View? = null
+    private var cockpitHomeView: View? = null
+
+    private val themePreferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "theme_id") refreshThemeFromPreferences()
+    }
 
     private val clockTicker = object : Runnable {
         override fun run() {
@@ -114,6 +120,8 @@ class KapturProjectionCarActivity : CarActivity() {
         locationHelper = LocationHelper(this)
         initControllers()
         buildCarUi()
+        getSharedPreferences("kaptur_kokpit_prefs", MODE_PRIVATE)
+            .registerOnSharedPreferenceChangeListener(themePreferenceListener)
         startLocationAndData()
         handler.post(clockTicker)
 
@@ -132,6 +140,20 @@ class KapturProjectionCarActivity : CarActivity() {
                 radioCtrl.updatePlaybackState(title, playing)
             }
         }
+    }
+
+    private fun refreshThemeFromPreferences() {
+        val updatedTheme = Themes.byId(prefs.themeId)
+        if (updatedTheme.id == currentTheme.id || !::rootFrame.isInitialized) return
+        val screenToRestore = currentScreen
+        currentTheme = updatedTheme
+        cardsView = null
+        stageView = null
+        mapView = null
+        tvView = null
+        cockpitHomeView = null
+        buildCarUi()
+        if (screenToRestore != AppScreen.DASHBOARD) navigateTo(screenToRestore)
     }
 
     private fun initControllers() {
@@ -302,6 +324,19 @@ class KapturProjectionCarActivity : CarActivity() {
 
     private fun renderDashboard() {
         bodyContainer.removeAllViews()
+        if (prefs.layoutMode == "auto" || prefs.layoutMode == "cockpit_home") {
+            bodyContainer.orientation = LinearLayout.VERTICAL
+            val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val home = cockpitHomeView
+                ?: dashboardCtrl.createCockpitHomeView(currentTheme, isLandscape).also { cockpitHomeView = it }
+            (home.parent as? ViewGroup)?.removeView(home)
+            bodyContainer.addView(
+                home,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT)
+            )
+            handler.postDelayed({ mapCtrl.invalidateMapSize() }, 350L)
+            return
+        }
         val cards = cardsView ?: dashboardCtrl.createCardsGridView(currentTheme).also { cardsView = it }
         val stage = stageView ?: dashboardCtrl.createMediaStageView(currentTheme).also { stageView = it }
         val mp = mapView ?: mapCtrl.createView(currentTheme).also { mapView = it }
@@ -390,9 +425,19 @@ class KapturProjectionCarActivity : CarActivity() {
         super.onStop()
     }
 
+    override fun onDestroy() {
+        getSharedPreferences("kaptur_kokpit_prefs", MODE_PRIVATE)
+            .unregisterOnSharedPreferenceChangeListener(themePreferenceListener)
+        scope.cancel()
+        super.onDestroy()
+    }
+
     override fun onConfigurationChanged(configuration: Configuration) {
         super.onConfigurationChanged(configuration)
-        if (currentScreen == AppScreen.DASHBOARD) renderDashboard()
+        if (currentScreen == AppScreen.DASHBOARD) {
+            cockpitHomeView = null
+            renderDashboard()
+        }
     }
 
     private fun space(dpVal: Float) = View(this).apply {
