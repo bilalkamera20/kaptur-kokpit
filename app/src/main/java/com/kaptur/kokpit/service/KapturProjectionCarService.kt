@@ -167,7 +167,8 @@ class KapturProjectionCarActivity : CarActivity() {
             getLiveWebView = { isMusic -> if (isMusic) ymCtrl.getLiveView(currentTheme) else ytCtrl.getLiveView(currentTheme) },
             controlWebMedia = { isMusic, action ->
                 if (isMusic) ymCtrl.controlPlayback(action) else ytCtrl.controlPlayback(action)
-            }
+            },
+            getMapPreviewView = { theme -> mapCtrl.createHomePreviewView(theme) }
         )
         mapCtrl = MapController(
             this, locationHelper, scope,
@@ -539,6 +540,7 @@ class KapturProjectionCarActivity : CarActivity() {
     override fun onDestroy() {
         getSharedPreferences("kaptur_kokpit_prefs", MODE_PRIVATE)
             .unregisterOnSharedPreferenceChangeListener(themePreferenceListener)
+        if (::mapCtrl.isInitialized) mapCtrl.destroy()
         scope.cancel()
         super.onDestroy()
     }

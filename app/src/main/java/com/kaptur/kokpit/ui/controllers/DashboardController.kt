@@ -27,7 +27,6 @@ import com.kaptur.kokpit.service.EzanMakams
 import com.kaptur.kokpit.service.PlaybackService
 import com.kaptur.kokpit.ui.views.CockpitTileIconView
 import com.kaptur.kokpit.ui.views.DynamicVectorMediaStageView
-import com.kaptur.kokpit.ui.views.DynamicVectorNavCardView
 import com.kaptur.kokpit.ui.views.SpeedometerView
 import com.kaptur.kokpit.ui.views.SpectrumView
 import com.kaptur.kokpit.ui.views.UiFactory
@@ -47,7 +46,8 @@ class DashboardController(
     private val onQuickNavigate: (String) -> Unit,
     private val getPlaybackService: () -> PlaybackService?,
     private val getLiveWebView: (isMusic: Boolean) -> View,
-    private val controlWebMedia: (isMusic: Boolean, action: String) -> Unit
+    private val controlWebMedia: (isMusic: Boolean, action: String) -> Unit,
+    private val getMapPreviewView: (ThemePalette) -> View
 ) {
     private val prefs = KapturApp.instance.prefs
     private var editMode = false
@@ -60,7 +60,6 @@ class DashboardController(
     // Dynamic Cockpit Home references
     private var cockpitRoot: LinearLayout? = null
     private var vectorMediaStage: DynamicVectorMediaStageView? = null
-    private var vectorNavCard: DynamicVectorNavCardView? = null
     private var inlineStageFrame: FrameLayout? = null
     private var inlineLiveContainer: FrameLayout? = null
     private var inlineModeBadge: TextView? = null
@@ -584,20 +583,25 @@ class DashboardController(
             background = UiFactory.beveledPanelBg(context, theme, radiusDp = 16f, strokeDp = 1.8f)
             val pad = UiFactory.dp(context, 3f)
             setPadding(pad, pad, pad, pad)
+            clipToOutline = true
             setOnClickListener { if (!cockpitEditMode) onOpenScreen(AppScreen.MAP) }
         }
-        val nav = DynamicVectorNavCardView(context).apply {
-            this.theme = theme
-            bearingDeg = currentBearing
-            streetName = currentStreet
+        val mapPreview = getMapPreviewView(theme).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+        frame.addView(mapPreview)
+        frame.addView(View(context).apply {
+            isClickable = true
+            contentDescription = "Haritayı tam ekran aç"
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
             setOnClickListener { if (!cockpitEditMode) onOpenScreen(AppScreen.MAP) }
-        }
-        vectorNavCard = nav
-        frame.addView(nav)
+        })
         return frame
     }
 
@@ -992,11 +996,6 @@ class DashboardController(
                 vStage.radioFreq = "89.5 MHz"
             }
         }
-        vectorNavCard?.let {
-            it.theme = currentTheme
-            it.bearingDeg = currentBearing
-            it.streetName = currentStreet
-        }
     }
 
     // =========================================================================
@@ -1251,9 +1250,8 @@ class DashboardController(
     fun updateTheme(theme: ThemePalette) {
         currentTheme = theme
         vectorMediaStage?.theme = theme
-        vectorNavCard?.theme = theme
         inlineStageFrame?.background = UiFactory.beveledPanelBg(context, theme, radiusDp = 16f, strokeDp = 1.8f)
-        (vectorNavCard?.parent as? View)?.background = UiFactory.beveledPanelBg(context, theme, radiusDp = 16f, strokeDp = 1.8f)
+        cockpitNavFrame?.background = UiFactory.beveledPanelBg(context, theme, radiusDp = 16f, strokeDp = 1.8f)
         inlineModeBadge?.setTextColor(theme.accentBright)
         inlineModeBadge?.background = UiFactory.glassCardBg(context, Color.parseColor("#99090604"), UiFactory.withAlpha(theme.accent, 180), 10f, 1f)
         renderCockpitEditorBar()
@@ -1283,8 +1281,6 @@ class DashboardController(
         miniSpeedView?.speedKmh = speedKmh
         miniSpeedView?.compass = compass
         vectorMediaStage?.speedKmh = speedKmh
-        vectorNavCard?.bearingDeg = bearing
-        vectorNavCard?.streetName = street
     }
 
     fun updatePlaybackState(title: String, subtitle: String, isPlaying: Boolean, isVideo: Boolean) {

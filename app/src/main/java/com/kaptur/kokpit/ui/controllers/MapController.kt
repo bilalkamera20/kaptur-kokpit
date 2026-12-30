@@ -52,7 +52,9 @@ class MapController(
     private val prefs = KapturApp.instance.prefs
     private val gson = Gson()
     private var webView: WebView? = null
+    private var previewWebView: WebView? = null
     private var mapReady = false
+    private var previewMapReady = false
     private var activeRoute: RouteInfo? = null
 
     private var streetLabel: TextView? = null
@@ -63,13 +65,54 @@ class MapController(
     private var routeTitle: TextView? = null
     private var routeDetail: TextView? = null
     private var searchInput: EditText? = null
-    private var mediaSourceLabel: TextView? = null
-    private var mediaTitle: TextView? = null
-    private var mediaPlayPause: TextView? = null
-    private var mediaSpectrum: SpectrumView? = null
-    private var mediaPanel: LinearLayout? = null
+    private var mapSpectrum: SpectrumView? = null
+    private var mapSpectrumPanel: FrameLayout? = null
     private var mediaControlsActive = false
     private var currentTheme: ThemePalette = com.kaptur.kokpit.data.Themes.byId(prefs.themeId)
+
+    /** A separate, compact WebView for the dashboard; never reparent the full-screen map WebView. */
+    @SuppressLint("SetJavaScriptEnabled")
+    fun createHomePreviewView(theme: ThemePalette): View {
+        previewMapReady = false
+        val preview = WebView(context).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setBackgroundColor(Color.parseColor("#0B1220"))
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            settings.cacheMode = WebSettings.LOAD_DEFAULT
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+            webChromeClient = WebChromeClient()
+            webViewClient = WebViewClient()
+            addJavascriptInterface(object {
+                @JavascriptInterface
+                fun onMapReady() {
+                    post {
+                        previewMapReady = true
+                        evalPreview("setMapStyle('${prefs.mapStyle}')")
+                        evalPreview("set3D(false)")
+                        evalPreview("updateLocation(${locationHelper.lastLat}, ${locationHelper.lastLon}, ${locationHelper.lastBearing}, ${locationHelper.speedKmh})")
+                        pushSavedPlaces()
+                        activeRoute?.let { renderRouteOnPreview(it) }
+                        postDelayed({ evalPreview("invalidate()") }, 250L)
+                    }
+                }
+            }, "KapturMap")
+            loadUrl("file:///android_asset/map.html?preview=1")
+        }
+        previewWebView?.let { old ->
+            try { old.stopLoading(); old.loadUrl("about:blank"); old.destroy() } catch (_: Throwable) {}
+        }
+        previewWebView = preview
+        preview.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            preview.postDelayed({ if (previewMapReady) evalPreview("invalidate()") }, 250L)
+        }
+        return preview
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     fun createView(theme: ThemePalette): View {
@@ -236,6 +279,7 @@ class MapController(
             }
             prefs.mapStyle = next
             eval("setMapStyle('$next')")
+            evalPreview("setMapStyle('$next')")
         })
         toolbar.addView(space(4f))
         toolbar.addView(smallMapBtn("−") { eval("zoomOut()") })
@@ -294,73 +338,32 @@ class MapController(
 
         root.addView(bottomWrap)
 
-        // Compact active-media card, centered in the map's open space and clear of top/bottom controls.
+        // Decorative spectrum only: no radio/source/title/transport media card on the map.
         val screenWidthDp = context.resources.displayMetrics.widthPixels /
             context.resources.displayMetrics.density
-        val dialSizeDp = (screenWidthDp * 0.44f).coerceIn(150f, 174f)
-        val mediaWidthDp = (screenWidthDp - dialSizeDp - 34f).coerceAtMost(220f).coerceAtLeast(120f)
-        val mediaCard = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 7f), UiFactory.dp(context, 8f), UiFactory.dp(context, 7f))
-            background = UiFactory.beveledPanelBg(context, theme, 18f, 1.4f, fillOverride = UiFactory.withAlpha(theme.bgTop, 232))
+        val spectrumPanel = FrameLayout(context).apply {
+            setPadding(UiFactory.dp(context, 6f), UiFactory.dp(context, 4f), UiFactory.dp(context, 6f), UiFactory.dp(context, 4f))
+            background = UiFactory.beveledPanelBg(context, theme, 14f, 0.8f, fillOverride = UiFactory.withAlpha(theme.bgTop, 132))
             layoutParams = FrameLayout.LayoutParams(
-                UiFactory.dp(context, mediaWidthDp),
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.START or Gravity.CENTER_VERTICAL
-            ).apply { setMargins(UiFactory.dp(context, 10f), 0, 0, 0) }
-        }
-        val sourceLabel = TextView(context).apply {
-            text = "MEDIA"
-            textSize = 10f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(theme.accentBright)
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-        }
-        val titleLabel = TextView(context).apply {
-            text = "No active media"
-            textSize = 12f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(theme.textPrimary)
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
+                UiFactory.dp(context, screenWidthDp.coerceAtMost(168f).coerceAtLeast(124f)),
+                UiFactory.dp(context, 48f),
+                Gravity.END or Gravity.TOP
+            ).apply { setMargins(0, UiFactory.dp(context, 72f), UiFactory.dp(context, 8f), 0) }
         }
         val spectrum = SpectrumView(context).apply {
             visualizerStyle = SpectrumView.STYLE_WINAMP_BARS
             primaryColor = theme.accentBright
             secondaryColor = theme.accentSecondary
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                UiFactory.dp(context, 48f)
-            ).apply {
-                topMargin = UiFactory.dp(context, 2f)
-                bottomMargin = UiFactory.dp(context, 2f)
-            }
+            alpha = 0.76f
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
-        val mediaButtons = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        val previousButton = mediaButton("‹‹", "Previous track", theme) { getMediaControls()?.onPrevious?.invoke() }
-        val playPauseButton = mediaButton("▶", "Play", theme) { getMediaControls()?.onToggle?.invoke() }
-        val nextButton = mediaButton("››", "Next track", theme) { getMediaControls()?.onNext?.invoke() }
-        listOf(previousButton, playPauseButton, nextButton).forEachIndexed { index, button ->
-            mediaButtons.addView(button, LinearLayout.LayoutParams(0, UiFactory.dp(context, 34f), 1f).apply {
-                if (index < 2) marginEnd = UiFactory.dp(context, 4f)
-            })
-        }
-        mediaCard.addView(sourceLabel)
-        mediaCard.addView(titleLabel)
-        mediaCard.addView(spectrum)
-        mediaCard.addView(mediaButtons)
-        mediaSourceLabel = sourceLabel
-        mediaTitle = titleLabel
-        mediaPlayPause = playPauseButton
-        mediaSpectrum = spectrum
-        mediaPanel = mediaCard
-        root.addView(mediaCard)
+        spectrumPanel.addView(spectrum)
+        mapSpectrum = spectrum
+        mapSpectrumPanel = spectrumPanel
+        root.addView(spectrumPanel)
 
-        // Floating live Speedometer Dial alongside the map!
+        // Subdued analog speedometer at lower-right, clear of the map's bottom controls.
+        val dialSizeDp = (screenWidthDp * 0.32f).coerceIn(118f, 148f)
         val dial = com.kaptur.kokpit.ui.views.SpeedometerView(context).apply {
             style = com.kaptur.kokpit.ui.views.SpeedometerView.STYLE_ARC
             accentColor = theme.accent
@@ -369,9 +372,10 @@ class MapController(
             trackColor = theme.gaugeTrack
             speedKmh = locationHelper.speedKmh
             compass = locationHelper.compassText()
+            alpha = 0.42f
             val sz = UiFactory.dp(context, dialSizeDp)
-            layoutParams = FrameLayout.LayoutParams(sz, sz, Gravity.END or Gravity.CENTER_VERTICAL).apply {
-                setMargins(0, UiFactory.dp(context, 10f), UiFactory.dp(context, 8f), 0)
+            layoutParams = FrameLayout.LayoutParams(sz, sz, Gravity.END or Gravity.BOTTOM).apply {
+                setMargins(0, 0, UiFactory.dp(context, 8f), UiFactory.dp(context, 112f))
             }
         }
         mapSpeedDial = dial
@@ -380,18 +384,6 @@ class MapController(
         refreshMediaControls()
         return root
     }
-
-    private fun mediaButton(label: String, description: String, theme: ThemePalette, onClick: () -> Unit) =
-        TextView(context).apply {
-            text = label
-            textSize = 14f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(theme.textPrimary)
-            contentDescription = description
-            background = UiFactory.beveledPanelBg(context, theme, 12f, 1.1f, fillOverride = UiFactory.withAlpha(theme.bgTop, 236))
-            setOnClickListener { onClick() }
-        }
 
     private fun smallMapBtn(label: String, onClick: () -> Unit): TextView = TextView(context).apply {
         text = label
@@ -421,29 +413,16 @@ class MapController(
             locationHelper.gForce
         )
         if (mapReady) eval("updateLocation($lat, $lon, $bearing, $speedKmh)")
+        if (previewMapReady) evalPreview("updateLocation($lat, $lon, $bearing, $speedKmh)")
         refreshMediaControls()
     }
 
-    /** Refreshes the source, title, playback state, and visualizer session from the supplied provider. */
+    /** Updates the map's decorative audio spectrum; no media source/title/transport controls are shown here. */
     fun refreshMediaControls() {
         val controls = getMediaControls()
-        mediaSourceLabel?.text = controls?.sourceLabel?.takeIf { it.isNotBlank() } ?: "MEDIA"
-        mediaTitle?.text = controls?.title?.takeIf { it.isNotBlank() }
-            ?: if (controls == null) "No active media" else "Unknown track"
-        mediaPlayPause?.apply {
-            text = if (controls?.isPlaying == true) "Ⅱ" else "▶"
-            contentDescription = if (controls?.isPlaying == true) "Pause" else "Play"
-        }
-        mediaSpectrum?.apply {
+        mapSpectrum?.apply {
             attachAudioSession(controls?.audioSessionId ?: 0)
-            isAnimating = mediaControlsActive && controls?.isPlaying == true
-        }
-        val buttons = mediaPanel?.getChildAt(3) as? LinearLayout
-        for (index in 0 until (buttons?.childCount ?: 0)) {
-            buttons?.getChildAt(index)?.apply {
-                isEnabled = controls != null
-                alpha = if (controls != null) 1f else 0.55f
-            }
+            isAnimating = mediaControlsActive
         }
     }
 
@@ -455,6 +434,7 @@ class MapController(
 
     fun invalidateMapSize() {
         if (mapReady) eval("invalidate()")
+        if (previewMapReady) evalPreview("invalidate()")
     }
 
     fun saveCurrentLocation(type: String, label: String) {
@@ -471,9 +451,10 @@ class MapController(
     }
 
     fun pushSavedPlaces() {
-        if (!mapReady) return
+        if (!mapReady && !previewMapReady) return
         val json = gson.toJson(prefs.savedPlaces).replace("'", "\\'")
-        eval("setSavedPlaces('$json')")
+        if (mapReady) eval("setSavedPlaces('$json')")
+        if (previewMapReady) evalPreview("setSavedPlaces('$json')")
     }
 
     fun navigateSaved(type: String) {
@@ -520,26 +501,50 @@ class MapController(
 
     private fun renderRouteOnMap(route: RouteInfo) {
         routeCard?.visibility = View.VISIBLE
+        setSpectrumTopMargin(142f)
         routeTitle?.text = String.format("🏁 %s • %.1f km • %d dk", route.destName, route.distanceKm, route.durationMin)
         routeDetail?.text = route.nextInstruction
         val json = gson.toJson(route.coordinates)
         val safeName = route.destName.replace("'", "\\'")
         eval("drawRoute('$json', ${route.destLat}, ${route.destLon}, '$safeName')")
+        renderRouteOnPreview(route)
+    }
+
+    private fun renderRouteOnPreview(route: RouteInfo) {
+        val json = gson.toJson(route.coordinates)
+        val safeName = route.destName.replace("'", "\\'")
+        evalPreview("drawRoute('$json', ${route.destLat}, ${route.destLon}, '$safeName')")
     }
 
     fun clearRoute() {
         activeRoute = null
         routeCard?.visibility = View.GONE
+        setSpectrumTopMargin(72f)
         eval("clearRoute()")
+        evalPreview("clearRoute()")
+    }
+
+    private fun setSpectrumTopMargin(marginDp: Float) {
+        val panel = mapSpectrumPanel ?: return
+        val params = panel.layoutParams as? FrameLayout.LayoutParams ?: return
+        params.topMargin = UiFactory.dp(context, marginDp)
+        panel.layoutParams = params
     }
 
     private fun eval(js: String) {
         webView?.post { webView?.evaluateJavascript(js, null) }
     }
 
+    private fun evalPreview(js: String) {
+        previewWebView?.post { previewWebView?.evaluateJavascript(js, null) }
+    }
+
     fun destroy() {
         webView?.destroy()
         webView = null
         mapReady = false
+        previewWebView?.destroy()
+        previewWebView = null
+        previewMapReady = false
     }
 }

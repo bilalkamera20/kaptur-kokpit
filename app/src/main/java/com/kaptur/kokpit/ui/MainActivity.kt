@@ -315,7 +315,8 @@ class MainActivity : AppCompatActivity() {
             onQuickNavigate = { type -> navigateTo(AppScreen.MAP); mapCtrl.navigateSaved(type) },
             getPlaybackService = { playbackService },
             getLiveWebView = { isMusic -> if (isMusic) ymCtrl.getLiveView(currentTheme) else ytCtrl.getLiveView(currentTheme) },
-            controlWebMedia = { isMusic, action -> if (isMusic) ymCtrl.controlPlayback(action) else ytCtrl.controlPlayback(action) }
+            controlWebMedia = { isMusic, action -> if (isMusic) ymCtrl.controlPlayback(action) else ytCtrl.controlPlayback(action) },
+            getMapPreviewView = { theme -> mapCtrl.createHomePreviewView(theme) }
         )
         mapCtrl = MapController(
             this, locationHelper, scope,

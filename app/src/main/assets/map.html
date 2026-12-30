@@ -21,10 +21,12 @@
       filter: drop-shadow(0 0 10px rgba(40,200,240,0.9));
       transition: transform 0.3s linear;
     }
+    body.preview-mode .car-arrow { width: 28px; height: 28px; filter: drop-shadow(0 0 5px rgba(40,200,240,0.9)); }
     .car-pulse {
       position: absolute; width: 42px; height: 42px; border-radius: 50%;
       border: 2px solid #28C8F0; animation: gpsPulse 1.8s ease-out infinite;
     }
+    body.preview-mode .car-pulse { width: 26px; height: 26px; }
     @keyframes gpsPulse {
       0% { transform: scale(0.55); opacity: 0.95; }
       100% { transform: scale(1.75); opacity: 0; }
@@ -63,6 +65,11 @@
     let followCar = true;
     let currentStyle = 'dark';
     let savedMarkers = [];
+    const isPreview = new URLSearchParams(window.location.search).get('preview') === '1';
+    if (isPreview) {
+      document.body.classList.add('preview-mode');
+      document.body.classList.remove('mode-3d');
+    }
 
     const TILES = {
       dark: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
@@ -73,14 +80,16 @@
     let labelLayer;
 
     function createCarIcon(bearing) {
+      const iconSize = isPreview ? 28 : 46;
+      const svgSize = isPreview ? 24 : 38;
       return L.divIcon({
         className: '',
-        iconSize: [46, 46],
-        iconAnchor: [23, 23],
-        html: `<div style="position:relative;width:46px;height:46px;display:flex;align-items:center;justify-content:center;">
+        iconSize: [iconSize, iconSize],
+        iconAnchor: [iconSize / 2, iconSize / 2],
+        html: `<div style="position:relative;width:${iconSize}px;height:${iconSize}px;display:flex;align-items:center;justify-content:center;">
           <div class="car-pulse"></div>
           <div class="car-arrow" style="transform: rotate(${bearing || 0}deg);">
-            <svg width="38" height="38" viewBox="0 0 40 40">
+            <svg width="${svgSize}" height="${svgSize}" viewBox="0 0 40 40">
               <circle cx="20" cy="20" r="17" fill="rgba(40,200,240,0.22)" stroke="#28C8F0" stroke-width="2"/>
               <polygon points="20,6 31,30 20,24 9,30" fill="#28C8F0" stroke="#FFFFFF" stroke-width="1.8" stroke-linejoin="round"/>
             </svg>
@@ -94,7 +103,7 @@
         document.getElementById('fallbackMsg').style.display = 'flex';
         return;
       }
-      map = L.map('map', { zoomControl: false, attributionControl: false }).setView([currentLat, currentLon], 15);
+      map = L.map('map', { zoomControl: false, attributionControl: false }).setView([currentLat, currentLon], isPreview ? 14.8 : 15);
       tileLayer = L.tileLayer(TILES.dark, { maxZoom: 19, maxNativeZoom: 16 }).addTo(map);
       labelLayer = L.tileLayer(TILES.darkLabels, { maxZoom: 19, maxNativeZoom: 16 }).addTo(map);
       carMarker = L.marker([currentLat, currentLon], { icon: createCarIcon(0), zIndexOffset: 1000 }).addTo(map);

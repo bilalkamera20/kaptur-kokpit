@@ -251,7 +251,7 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
     }
 
     private fun drawHomePhoto(c: Canvas, bitmap: Bitmap, w: Float, h: Float, t: ThemePalette) {
-        val dst = RectF(w * 0.025f, h * 0.22f, w * 0.54f, h * 0.94f)
+        val dst = homePhotoDst(w, h)
         val src = RectF(0f, 0f, bitmap.width.toFloat(), bitmap.height.toFloat())
         val srcRatio = bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1)
         val dstRatio = dst.width() / dst.height().coerceAtLeast(1f)
@@ -266,6 +266,10 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
         }
         val radius = UiFactory.dp(context, 13f).toFloat()
         val clip = Path().apply { addRoundRect(dst, radius, radius, Path.Direction.CW) }
+        // Keep background waves, skyline, and other artwork from showing through the rounded corners.
+        p.shader = null
+        p.color = Color.parseColor("#0A0604")
+        c.drawRect(dst, p)
         c.save()
         c.clipPath(clip)
         p.isFilterBitmap = true
@@ -281,6 +285,8 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
         c.drawRoundRect(dst, radius, radius, s)
         c.restore()
     }
+
+    private fun homePhotoDst(w: Float, h: Float) = RectF(w * 0.025f, h * 0.22f, w * 0.54f, h * 0.94f)
 
     private fun drawGreeting(c: Canvas, w: Float, h: Float, t: ThemePalette) {
         val left = w * 0.045f
@@ -404,10 +410,14 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
         val count = smoothBars.size
         val step = (right - left) / count
         val bw = (step * 0.62f).coerceAtLeast(2f)
+        val photoDst = if (homeBitmap != null) homePhotoDst(width.toFloat(), height.toFloat()) else null
         for (i in 0 until count) {
             val amp = smoothBars[i]
             val bx = left + i * step + (step - bw) * 0.5f
             val bh = (maxH * amp).coerceAtLeast(3f)
+            val barBottom = if (mirror) baseY + bh else baseY
+            if (photoDst != null && bx < photoDst.right && bx + bw > photoDst.left &&
+                baseY - bh < photoDst.bottom && barBottom > photoDst.top) continue
             if (mirror) {
                 p.shader = LinearGradient(bx, baseY - bh, bx, baseY + bh, t.accentBright, t.accent, Shader.TileMode.CLAMP)
                 c.drawRoundRect(bx, baseY - bh, bx + bw, baseY + bh, 2f, 2f, p)
