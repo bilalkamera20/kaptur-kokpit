@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_obsidian">#060403</color>
+    <color name="bg_surface">#120A06</color>
+    <color name="accent_gold">#E59348</color>
+    <color name="accent_cyan">#38BDF8</color>
+    <color name="text_primary">#FFF8F0</color>
+    <color name="text_secondary">#D4B89B</color>
+    <color name="autofill_highlight">#30E59348</color>
+</resources>
