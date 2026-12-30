@@ -9,6 +9,7 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -268,7 +269,8 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
         c.save()
         c.clipPath(clip)
         p.isFilterBitmap = true
-        c.drawBitmap(bitmap, src, dst, p)
+        val sourceRect = Rect(src.left.toInt(), src.top.toInt(), src.right.toInt(), src.bottom.toInt())
+        c.drawBitmap(bitmap, sourceRect, dst, p)
         p.shader = LinearGradient(dst.left, dst.top, dst.left, dst.bottom,
             intArrayOf(Color.parseColor("#18030A12"), Color.parseColor("#77030A12")),
             floatArrayOf(0.1f, 1f), Shader.TileMode.CLAMP)
