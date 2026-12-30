@@ -1,12 +1,14 @@
 package com.kaptur.kokpit.ui.controllers
 
 import android.content.Context
+import android.app.AlertDialog
 import android.graphics.Color
 import android.graphics.Typeface
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.CheckBox
 import android.widget.FrameLayout
 import android.widget.GridLayout
 import android.widget.LinearLayout
@@ -133,7 +135,7 @@ class DashboardController(
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 0,
-                if (isLandscape) 0.59f else 0.58f
+                if (isLandscape) 0.72f else 0.70f
             )
         }
 
@@ -163,16 +165,38 @@ class DashboardController(
         }
         root.addView(div)
 
-        // Bottom tiles host: 1 row x 8 cards (landscape) OR 2 rows x 4 cards (portrait)
+        // Bottom tiles host: compact editor entry plus responsive 8/4-column card grid.
         val tilesHost = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 0,
-                if (isLandscape) 0.41f else 0.42f
+                if (isLandscape) 0.28f else 0.30f
             )
         }
         bottomTilesHost = tilesHost
+        val editorBar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                UiFactory.dp(context, 28f)
+            )
+            setPadding(UiFactory.dp(context, 2f), 0, UiFactory.dp(context, 2f), UiFactory.dp(context, 2f))
+        }
+        editorBar.addView(TextView(context).apply {
+            text = "Kartlar"
+            textSize = 9f
+            setTextColor(theme.textSecondary)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        editorBar.addView(UiFactory.pillButton(context, "Kartları Düzenle", theme) {
+            showCockpitCardEditor()
+        }.apply {
+            textSize = 9f
+            setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 3f), UiFactory.dp(context, 8f), UiFactory.dp(context, 3f))
+        })
+        tilesHost.addView(editorBar)
         rebuildBottomTiles(isLandscape)
         root.addView(tilesHost)
 
@@ -436,55 +460,160 @@ class DashboardController(
 
     private fun rebuildBottomTiles(isLandscape: Boolean) {
         val host = bottomTilesHost ?: return
-        host.removeAllViews()
+        if (host.childCount > 1) host.removeViews(1, host.childCount - 1)
         weatherCardViews = null
         prayerCardViews = null
 
         val gap = UiFactory.dp(context, 5f)
-        val specs = listOf(
-            TileSpec("tv", "TV", "Canlı Yayın", CockpitTileIconView.ICON_TV) { onOpenScreen(AppScreen.TV) },
-            TileSpec("radio", "Radyo", "Online FM", CockpitTileIconView.ICON_RADIO) { onOpenScreen(AppScreen.RADIO) },
-            TileSpec("youtube", "YouTube", "Video", CockpitTileIconView.ICON_YOUTUBE) { onOpenScreen(AppScreen.YOUTUBE) },
-            TileSpec("ym", "YouTube Müzik", "YM • Müzik Listeleri", CockpitTileIconView.ICON_YM) { onOpenScreen(AppScreen.YM) },
-            TileSpec("iptv", "IPTV", "Listeniz", CockpitTileIconView.ICON_IPTV) { onOpenScreen(AppScreen.IPTV) },
-            TileSpec("media", "Medya", "Cihaz İçi Video & Müzik", CockpitTileIconView.ICON_MEDIA) { onOpenScreen(AppScreen.MEDIA) },
-            TileSpec("weather", "Hava", "", CockpitTileIconView.ICON_WEATHER) { handleCardClick("weather") },
-            TileSpec("prayer", "Namaz Vakitleri", "", CockpitTileIconView.ICON_PRAYER_MOSQUE) { handleCardClick("prayer") }
-        )
+        val specs = cockpitTileSpecs()
+        val configById = prefs.dashboardCards.associateBy { it.id }
+        val visibleSpecs = specs.filter { configById[it.id]?.enabled != false }
+        val columns = if (isLandscape) 8 else 4
+        val compact = isLandscape
+        val rows = mutableListOf<MutableList<Pair<TileSpec, DashboardCardConfig?>>>()
+        var usedColumns = 0
+        visibleSpecs.forEach { spec ->
+            val config = configById[spec.id]
+            val span = (config?.span ?: 1).coerceIn(1, 2).coerceAtMost(columns)
+            if (rows.isEmpty() || usedColumns + span > columns) {
+                rows.add(mutableListOf())
+                usedColumns = 0
+            }
+            rows.last().add(spec to config)
+            usedColumns += span
+        }
 
-        if (isLandscape) {
-            val row = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT)
-            }
-            specs.forEachIndexed { idx, spec ->
-                val tile = buildSingleCockpitTile(spec, compact = true)
-                val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
-                if (idx > 0) lp.marginStart = gap
-                row.addView(tile, lp)
-            }
-            host.addView(row)
+        if (rows.isEmpty()) {
+            host.addView(TextView(context).apply {
+                text = "Gösterilecek kart yok"
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setTextColor(currentTheme.textSecondary)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    0,
+                    1f
+                )
+            })
         } else {
-            // Portrait: crisp 4x2 grid matching the portrait mockup exactly!
-            for (r in 0..1) {
+            rows.forEachIndexed { rowIndex, rowItems ->
+                val rowHeightWeight = rowItems.maxOf { (it.second?.heightScale ?: 1).coerceIn(1, 2) }.toFloat()
                 val row = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply {
-                        if (r > 0) topMargin = gap
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        0,
+                        rowHeightWeight
+                    ).apply {
+                        if (rowIndex > 0) topMargin = gap
                     }
                 }
-                for (c in 0..3) {
-                    val spec = specs[r * 4 + c]
-                    val tile = buildSingleCockpitTile(spec, compact = false)
-                    val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
-                    if (c > 0) lp.marginStart = gap
-                    row.addView(tile, lp)
+                rowItems.forEachIndexed { itemIndex, (spec, config) ->
+                    val span = (config?.span ?: 1).coerceIn(1, 2).coerceAtMost(columns)
+                    val tile = buildSingleCockpitTile(spec, compact)
+                    row.addView(tile, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, span.toFloat()).apply {
+                        if (itemIndex > 0) marginStart = gap
+                    })
+                }
+                val occupiedColumns = rowItems.sumOf { (_, config) ->
+                    (config?.span ?: 1).coerceIn(1, 2).coerceAtMost(columns)
+                }
+                if (occupiedColumns < columns) {
+                    row.addView(View(context), LinearLayout.LayoutParams(
+                        0,
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        (columns - occupiedColumns).toFloat()
+                    ))
                 }
                 host.addView(row)
             }
         }
         refreshWeatherCardUi()
         refreshPrayerCardUi()
+    }
+
+    private fun cockpitTileSpecs(): List<TileSpec> = listOf(
+        TileSpec("tv", "TV", "Canlı Yayın", CockpitTileIconView.ICON_TV) { onOpenScreen(AppScreen.TV) },
+        TileSpec("radio", "Radyo", "Online FM", CockpitTileIconView.ICON_RADIO) { onOpenScreen(AppScreen.RADIO) },
+        TileSpec("youtube", "YouTube", "Video", CockpitTileIconView.ICON_YOUTUBE) { onOpenScreen(AppScreen.YOUTUBE) },
+        TileSpec("ym", "YouTube Müzik", "YM • Müzik Listeleri", CockpitTileIconView.ICON_YM) { onOpenScreen(AppScreen.YM) },
+        TileSpec("iptv", "IPTV", "Listeniz", CockpitTileIconView.ICON_IPTV) { onOpenScreen(AppScreen.IPTV) },
+        TileSpec("media", "Medya", "Cihaz İçi Video & Müzik", CockpitTileIconView.ICON_MEDIA) { onOpenScreen(AppScreen.MEDIA) },
+        TileSpec("weather", "Hava", "", CockpitTileIconView.ICON_WEATHER) { handleCardClick("weather") },
+        TileSpec("prayer", "Namaz Vakitleri", "", CockpitTileIconView.ICON_PRAYER_MOSQUE) { handleCardClick("prayer") }
+    )
+
+    private fun showCockpitCardEditor() {
+        val specs = cockpitTileSpecs()
+        val savedCards = prefs.dashboardCards.map { it.copy() }
+        val defaults = prefs.defaultDashboardCards().associateBy { it.id }
+        val drafts = specs.associate { spec ->
+            val base = savedCards.firstOrNull { it.id == spec.id } ?: defaults[spec.id]
+                ?: DashboardCardConfig(spec.id, spec.title, spec.subtitle, spec.iconType)
+            spec.id to base.copy()
+        }.toMutableMap()
+
+        val content = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(UiFactory.dp(context, 18f), UiFactory.dp(context, 4f), UiFactory.dp(context, 18f), UiFactory.dp(context, 4f))
+        }
+        specs.forEach { spec ->
+            val draft = drafts.getValue(spec.id)
+            val section = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, UiFactory.dp(context, 5f), 0, UiFactory.dp(context, 5f))
+            }
+            section.addView(CheckBox(context).apply {
+                text = spec.title
+                textSize = 14f
+                setTextColor(currentTheme.textPrimary)
+                isChecked = draft.enabled
+                setOnCheckedChangeListener { _, checked -> draft.enabled = checked }
+            })
+            val controls = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(UiFactory.dp(context, 34f), 0, 0, 0)
+            }
+            val spanButton = smallChip(if (draft.span >= 2) "Geniş" else "Normal") {}.apply {
+                setOnClickListener {
+                    draft.span = if (draft.span >= 2) 1 else 2
+                    text = if (draft.span >= 2) "Geniş" else "Normal"
+                }
+            }
+            val heightButton = smallChip(if (draft.heightScale >= 2) "Yüksek" else "Normal yükseklik") {}.apply {
+                setOnClickListener {
+                    draft.heightScale = if (draft.heightScale >= 2) 1 else 2
+                    text = if (draft.heightScale >= 2) "Yüksek" else "Normal yükseklik"
+                }
+            }
+            controls.addView(spanButton)
+            controls.addView(heightButton, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = UiFactory.dp(context, 8f) })
+            section.addView(controls)
+            content.addView(section)
+        }
+        val scroll = ScrollView(context).apply {
+            isFillViewport = true
+            addView(content)
+        }
+        AlertDialog.Builder(context)
+            .setTitle("Kartları Düzenle")
+            .setView(scroll)
+            .setNegativeButton("İptal", null)
+            .setPositiveButton("Kaydet") { _, _ ->
+                val updated = savedCards.toMutableList()
+                specs.forEach { spec ->
+                    val draft = drafts.getValue(spec.id).copy()
+                    val index = updated.indexOfFirst { it.id == spec.id }
+                    if (index >= 0) updated[index] = draft else updated.add(draft)
+                }
+                prefs.dashboardCards = updated
+                rebuildBottomTiles(lastIsLandscape)
+            }
+            .show()
     }
 
     private data class TileSpec(

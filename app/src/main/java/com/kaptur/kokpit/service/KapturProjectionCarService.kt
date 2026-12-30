@@ -29,7 +29,7 @@ import com.kaptur.kokpit.ui.controllers.MediaController
 import com.kaptur.kokpit.ui.controllers.RadioController
 import com.kaptur.kokpit.ui.controllers.TvController
 import com.kaptur.kokpit.ui.controllers.WebMediaController
-import com.kaptur.kokpit.ui.views.KokpitClusterView
+import com.kaptur.kokpit.ui.views.CockpitTileIconView
 import com.kaptur.kokpit.ui.views.PatternBackgroundView
 import com.kaptur.kokpit.ui.views.SpeedometerView
 import com.kaptur.kokpit.ui.views.UiFactory
@@ -70,11 +70,13 @@ class KapturProjectionCarActivity : CarActivity() {
     private var clockLabel: TextView? = null
     private var dateLabel: TextView? = null
     private var headerSpeedView: SpeedometerView? = null
-    private var kokpitClusterView: KokpitClusterView? = null
-    private var dockTrackTitle: TextView? = null
-    private var dockTrackSub: TextView? = null
-    private var dockPlayBtn: TextView? = null
-    private var dockStreetLabel: TextView? = null
+    private data class CarShortcutRef(
+        val screen: AppScreen?,
+        val box: LinearLayout,
+        val icon: CockpitTileIconView,
+        val label: TextView?
+    )
+    private val shortcutItems = mutableListOf<CarShortcutRef>()
 
     private lateinit var dashboardCtrl: DashboardController
     private lateinit var mapCtrl: MapController
@@ -84,8 +86,6 @@ class KapturProjectionCarActivity : CarActivity() {
     private lateinit var ytCtrl: WebMediaController
     private lateinit var ymCtrl: WebMediaController
 
-    private var cardsView: View? = null
-    private var stageView: View? = null
     private var mapView: View? = null
     private var tvView: View? = null
     private var cockpitHomeView: View? = null
@@ -133,9 +133,6 @@ class KapturProjectionCarActivity : CarActivity() {
         val svc = PlaybackService.activeInstance ?: return
         svc.onStateChanged = { title, sub, playing, isVideo ->
             handler.post {
-                dockTrackTitle?.text = "♪ $title"
-                dockTrackSub?.text = sub
-                dockPlayBtn?.text = if (playing) "⏸" else "▶"
                 dashboardCtrl.updatePlaybackState(title, sub, playing, isVideo)
                 radioCtrl.updatePlaybackState(title, playing)
             }
@@ -147,8 +144,6 @@ class KapturProjectionCarActivity : CarActivity() {
         if (updatedTheme.id == currentTheme.id || !::rootFrame.isInitialized) return
         val screenToRestore = currentScreen
         currentTheme = updatedTheme
-        cardsView = null
-        stageView = null
         mapView = null
         tvView = null
         cockpitHomeView = null
@@ -208,6 +203,8 @@ class KapturProjectionCarActivity : CarActivity() {
             text = " ${prefs.brandName}"
             textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(currentTheme.accent)
             setPadding(UiFactory.dp(this@KapturProjectionCarActivity, 4f), 0, UiFactory.dp(this@KapturProjectionCarActivity, 8f), 0)
+            setOnClickListener { navigateTo(AppScreen.DASHBOARD) }
+            setOnLongClickListener { cycleCarTheme(); true }
         }
         top.addView(brand)
 
@@ -227,77 +224,150 @@ class KapturProjectionCarActivity : CarActivity() {
         dateLabel = TextView(this).apply { textSize = 9.5f; setTextColor(currentTheme.textSecondary) }
         cBox.addView(clockLabel); cBox.addView(dateLabel)
         top.addView(cBox)
-
-        top.addView(UiFactory.roundIconBtn(this, "🏠", currentTheme, 36f) { navigateTo(AppScreen.DASHBOARD) })
-        top.addView(space(4f))
-        top.addView(UiFactory.roundIconBtn(this, "⏻", currentTheme, 36f) {
-            AppExitHelper.exitCompletely(this, null)
-            try { onBackPressed() } catch (_: Throwable) {}
-            handler.postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 200L)
-        })
+        top.addView(UiFactory.roundIconBtn(this, "🎨", currentTheme, 34f) { cycleCarTheme() })
         shell.addView(top)
 
-        bodyContainer = LinearLayout(this).apply {
+        val contentRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+            setPadding(UiFactory.dp(this@KapturProjectionCarActivity, 5f), UiFactory.dp(this@KapturProjectionCarActivity, 3f), UiFactory.dp(this@KapturProjectionCarActivity, 5f), UiFactory.dp(this@KapturProjectionCarActivity, 4f))
         }
-        shell.addView(bodyContainer)
-
-        // Bottom Dock
-        val dock = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(UiFactory.dp(this@KapturProjectionCarActivity, 8f), UiFactory.dp(this@KapturProjectionCarActivity, 6f), UiFactory.dp(this@KapturProjectionCarActivity, 8f), UiFactory.dp(this@KapturProjectionCarActivity, 6f))
-            background = UiFactory.glassCardBg(this@KapturProjectionCarActivity, currentTheme.cardBg, currentTheme.cardStroke, 0f, 0.8f)
-        }
-        dock.addView(UiFactory.roundIconBtn(this, "⏮", currentTheme, 36f) { PlaybackService.activeInstance?.skipPrev() })
-        dock.addView(space(4f))
-        dockPlayBtn = UiFactory.roundIconBtn(this, "▶", currentTheme, 40f, true) { PlaybackService.activeInstance?.togglePlayPause() }
-        dock.addView(dockPlayBtn)
-        dock.addView(space(4f))
-        dock.addView(UiFactory.roundIconBtn(this, "⏭", currentTheme, 36f) { PlaybackService.activeInstance?.skipNext() })
-        dock.addView(space(8f))
-
-        val mBox = LinearLayout(this).apply {
+        contentRow.addView(buildShortcutRail())
+        bodyContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                marginStart = UiFactory.dp(this@KapturProjectionCarActivity, 4f)
+            }
         }
-        dockTrackTitle = TextView(this).apply { text = "♪ Kaptur Kokpit"; textSize = 12.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(currentTheme.textPrimary); maxLines = 1 }
-        dockTrackSub = TextView(this).apply { text = "Android Auto Hazır"; textSize = 10f; setTextColor(currentTheme.textSecondary); maxLines = 1 }
-        mBox.addView(dockTrackTitle); mBox.addView(dockTrackSub)
-        dock.addView(mBox)
-
-        dockStreetLabel = TextView(this).apply {
-            text = "📍 Yol"; textSize = 11f; setTextColor(currentTheme.accentSecondary); maxLines = 1
-            setPadding(UiFactory.dp(this@KapturProjectionCarActivity, 6f), 0, UiFactory.dp(this@KapturProjectionCarActivity, 6f), 0)
-            setOnClickListener { navigateTo(AppScreen.MAP) }
-        }
-        dock.addView(dockStreetLabel)
-
-        dock.addView(UiFactory.pillButton(this, "⇄", currentTheme) {
-            val order = listOf("side", "kokpit", "map", "stacked")
-            prefs.layoutMode = order[(order.indexOf(prefs.layoutMode) + 1) % order.size]
-            navigateTo(AppScreen.DASHBOARD)
-        })
-        dock.addView(space(4f))
-        dock.addView(UiFactory.pillButton(this, "TV", currentTheme) { navigateTo(AppScreen.TV) })
-        dock.addView(space(4f))
-        dock.addView(UiFactory.pillButton(this, "Radyo", currentTheme) { navigateTo(AppScreen.RADIO) })
-        dock.addView(space(4f))
-        dock.addView(UiFactory.pillButton(this, "YT", currentTheme) { navigateTo(AppScreen.YOUTUBE) })
-        dock.addView(space(4f))
-        dock.addView(UiFactory.pillButton(this, "YM", currentTheme) { navigateTo(AppScreen.YM) })
-        shell.addView(dock)
+        contentRow.addView(bodyContainer)
+        shell.addView(contentRow)
 
         rootFrame.addView(shell)
         setContentView(rootFrame)
 
-        cardsView = dashboardCtrl.createCardsGridView(currentTheme)
-        stageView = dashboardCtrl.createMediaStageView(currentTheme)
-        mapView = mapCtrl.createView(currentTheme)
         renderDashboard()
+    }
+
+    private fun buildShortcutRail(): LinearLayout {
+        shortcutItems.clear()
+        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val rail = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(UiFactory.dp(this@KapturProjectionCarActivity, if (isLandscape) 66f else 62f), LinearLayout.LayoutParams.MATCH_PARENT)
+            background = UiFactory.sidebarBg(this@KapturProjectionCarActivity, currentTheme, radiusDp = 18f)
+            setPadding(UiFactory.dp(this@KapturProjectionCarActivity, 3f), UiFactory.dp(this@KapturProjectionCarActivity, if (isLandscape) 3f else 8f), UiFactory.dp(this@KapturProjectionCarActivity, 3f), UiFactory.dp(this@KapturProjectionCarActivity, if (isLandscape) 3f else 8f))
+        }
+        data class ShortcutDef(val label: String?, val iconType: String, val screen: AppScreen?, val action: () -> Unit)
+        val shortcuts = listOf(
+            ShortcutDef("Ana\nMenü", CockpitTileIconView.SIDE_HOME, AppScreen.DASHBOARD) { navigateTo(AppScreen.DASHBOARD) },
+            ShortcutDef("Radyo", CockpitTileIconView.SIDE_RADIO, AppScreen.RADIO) { navigateTo(AppScreen.RADIO) },
+            ShortcutDef("TV", CockpitTileIconView.SIDE_TV, AppScreen.TV) { navigateTo(AppScreen.TV) },
+            ShortcutDef("Navigasyon", CockpitTileIconView.SIDE_NAV, AppScreen.MAP) { navigateTo(AppScreen.MAP) },
+            ShortcutDef("Medya", CockpitTileIconView.SIDE_MEDIA, AppScreen.MEDIA) { navigateTo(AppScreen.MEDIA) },
+            ShortcutDef("Ayarlar", CockpitTileIconView.SIDE_SETTINGS, AppScreen.SETTINGS) { navigateTo(AppScreen.SETTINGS) },
+            ShortcutDef(null, CockpitTileIconView.SIDE_MIC, null) { Toast.makeText(this, "Sesli komut için direksiyon tuşunu kullanın", Toast.LENGTH_SHORT).show() },
+            ShortcutDef(null, CockpitTileIconView.SIDE_POWER, null) { AppExitHelper.exitCompletely(this, null) }
+        )
+        shortcuts.forEach { shortcut ->
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+                    val gap = if (isLandscape) 0.5f else 1.5f
+                    setMargins(UiFactory.dp(this@KapturProjectionCarActivity, 2f), UiFactory.dp(this@KapturProjectionCarActivity, gap), UiFactory.dp(this@KapturProjectionCarActivity, 2f), UiFactory.dp(this@KapturProjectionCarActivity, gap))
+                }
+                setOnClickListener { shortcut.action() }
+            }
+            val iconSize = UiFactory.dp(this, when (shortcut.iconType) {
+                CockpitTileIconView.SIDE_POWER -> if (isLandscape) 34f else 40f
+                CockpitTileIconView.SIDE_MIC -> if (isLandscape) 22f else 30f
+                else -> if (isLandscape) 20f else 26f
+            })
+            val icon = CockpitTileIconView(this).apply {
+                iconType = shortcut.iconType
+                accentColor = currentTheme.accent
+                accentBrightColor = currentTheme.accentBright
+                secondaryColor = currentTheme.accentSecondary
+                layoutParams = LinearLayout.LayoutParams(iconSize, iconSize)
+            }
+            box.addView(icon)
+            val label = shortcut.label?.let { text ->
+                TextView(this).apply {
+                    this.text = text
+                    textSize = if (isLandscape) 7.2f else 8.4f
+                    gravity = Gravity.CENTER
+                    setTextColor(currentTheme.textPrimary)
+                    maxLines = 2
+                    includeFontPadding = false
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setLineSpacing(0f, if (isLandscape) 0.78f else 0.9f)
+                }.also { box.addView(it) }
+            }
+            rail.addView(box)
+            shortcutItems.add(CarShortcutRef(shortcut.screen, box, icon, label))
+        }
+        updateShortcutHighlights()
+        return rail
+    }
+
+    private fun updateShortcutHighlights() {
+        shortcutItems.forEach { item ->
+            val active = item.screen != null && item.screen == currentScreen
+            item.icon.accentColor = currentTheme.accent
+            item.icon.accentBrightColor = if (active) Color.WHITE else currentTheme.accentBright
+            item.icon.secondaryColor = currentTheme.accentSecondary
+            item.label?.setTextColor(if (active) currentTheme.accentBright else currentTheme.textPrimary)
+            item.box.background = if (active) {
+                UiFactory.glassCardBg(this, UiFactory.withAlpha(currentTheme.accent, 65), UiFactory.withAlpha(currentTheme.accentBright, 190), 12f, 1.1f)
+            } else null
+        }
+    }
+
+    private fun cycleCarTheme() {
+        val index = Themes.ALL.indexOfFirst { it.id == prefs.themeId }
+        val nextTheme = Themes.ALL[(index + 1) % Themes.ALL.size]
+        prefs.themeId = nextTheme.id
+        Toast.makeText(this, "Tema: ${nextTheme.name}", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun createCarSettingsView(): View {
+        val scroll = android.widget.ScrollView(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(UiFactory.dp(this@KapturProjectionCarActivity, 14f), UiFactory.dp(this@KapturProjectionCarActivity, 12f), UiFactory.dp(this@KapturProjectionCarActivity, 14f), UiFactory.dp(this@KapturProjectionCarActivity, 12f))
+        }
+        content.addView(TextView(this).apply {
+            text = "Görünüm ve Tema"
+            textSize = 20f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(currentTheme.accentBright)
+            setPadding(0, 0, 0, UiFactory.dp(this@KapturProjectionCarActivity, 8f))
+        })
+        content.addView(TextView(this).apply {
+            text = "Tema seçimi telefon ve araç kokpitine birlikte uygulanır."
+            textSize = 12f
+            setTextColor(currentTheme.textSecondary)
+            setPadding(0, 0, 0, UiFactory.dp(this@KapturProjectionCarActivity, 10f))
+        })
+        Themes.ALL.forEach { theme ->
+            val selected = theme.id == prefs.themeId
+            content.addView(
+                UiFactory.pillButton(this, (if (selected) "✓  " else "") + theme.name, currentTheme, selected) {
+                    prefs.themeId = theme.id
+                },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = UiFactory.dp(this@KapturProjectionCarActivity, 6f)
+                }
+            )
+        }
+        scroll.addView(content)
+        return scroll
     }
 
     private fun navigateTo(screen: AppScreen) {
         currentScreen = screen
+        updateShortcutHighlights()
         if (screen == AppScreen.DASHBOARD) {
             renderDashboard()
             return
@@ -315,7 +385,11 @@ class KapturProjectionCarActivity : CarActivity() {
             AppScreen.MEDIA -> mediaCtrl.createView(currentTheme)
             AppScreen.YOUTUBE -> ytCtrl.createView(currentTheme)
             AppScreen.YM -> ymCtrl.createView(currentTheme)
-            else -> stageView ?: dashboardCtrl.createMediaStageView(currentTheme)
+            AppScreen.SETTINGS -> createCarSettingsView()
+            AppScreen.DASHBOARD -> dashboardCtrl.createCockpitHomeView(
+                currentTheme,
+                resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            )
         }
         (view.parent as? ViewGroup)?.removeView(view)
         bodyContainer.addView(view, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
@@ -324,65 +398,15 @@ class KapturProjectionCarActivity : CarActivity() {
 
     private fun renderDashboard() {
         bodyContainer.removeAllViews()
-        if (prefs.layoutMode == "auto" || prefs.layoutMode == "cockpit_home") {
-            bodyContainer.orientation = LinearLayout.VERTICAL
-            val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-            val home = cockpitHomeView
-                ?: dashboardCtrl.createCockpitHomeView(currentTheme, isLandscape).also { cockpitHomeView = it }
-            (home.parent as? ViewGroup)?.removeView(home)
-            bodyContainer.addView(
-                home,
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT)
-            )
-            handler.postDelayed({ mapCtrl.invalidateMapSize() }, 350L)
-            return
-        }
-        val cards = cardsView ?: dashboardCtrl.createCardsGridView(currentTheme).also { cardsView = it }
-        val stage = stageView ?: dashboardCtrl.createMediaStageView(currentTheme).also { stageView = it }
-        val mp = mapView ?: mapCtrl.createView(currentTheme).also { mapView = it }
-        (cards.parent as? ViewGroup)?.removeView(cards)
-        (stage.parent as? ViewGroup)?.removeView(stage)
-        (mp.parent as? ViewGroup)?.removeView(mp)
-        dashboardCtrl.refreshLayout()
-
-        when (prefs.layoutMode) {
-            "kokpit" -> {
-                bodyContainer.orientation = LinearLayout.VERTICAL
-                val wrap = FrameLayout(this)
-                val inner = FrameLayout(this).apply {
-                    layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT).apply {
-                        setMargins(UiFactory.dp(this@KapturProjectionCarActivity, 72f), UiFactory.dp(this@KapturProjectionCarActivity, 22f), UiFactory.dp(this@KapturProjectionCarActivity, 72f), UiFactory.dp(this@KapturProjectionCarActivity, 22f))
-                    }
-                }
-                inner.addView(stage)
-                wrap.addView(inner)
-                val gauge = KokpitClusterView(this).apply {
-                    accentColor = currentTheme.accent
-                    secondaryColor = currentTheme.accentSecondary
-                    speedKmh = locationHelper.speedKmh
-                }
-                kokpitClusterView = gauge
-                wrap.addView(gauge)
-                bodyContainer.addView(wrap, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
-            }
-            "map" -> {
-                bodyContainer.orientation = LinearLayout.VERTICAL
-                bodyContainer.addView(mp, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT))
-            }
-            else -> {
-                // Default split: Left Cards | Right (Big Live Media + Live Map w/ Speedometer Dial)
-                bodyContainer.orientation = LinearLayout.HORIZONTAL
-                bodyContainer.addView(cards, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.34f))
-                val rightCol = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                }
-                rightCol.addView(stage, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.56f).apply {
-                    bottomMargin = UiFactory.dp(this@KapturProjectionCarActivity, 5f)
-                })
-                rightCol.addView(mp, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.44f))
-                bodyContainer.addView(rightCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.66f))
-            }
-        }
+        bodyContainer.orientation = LinearLayout.VERTICAL
+        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val home = cockpitHomeView
+            ?: dashboardCtrl.createCockpitHomeView(currentTheme, isLandscape).also { cockpitHomeView = it }
+        (home.parent as? ViewGroup)?.removeView(home)
+        bodyContainer.addView(
+            home,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT)
+        )
         handler.postDelayed({ mapCtrl.invalidateMapSize() }, 350L)
     }
 
@@ -393,7 +417,6 @@ class KapturProjectionCarActivity : CarActivity() {
             handler.post {
                 val compass = locationHelper.compassText()
                 headerSpeedView?.speedKmh = speed
-                kokpitClusterView?.speedKmh = speed
                 dashboardCtrl.updateLocation(speed, compass, currentStreet)
                 radioCtrl.updateSpeed(speed, compass)
                 mapCtrl.updateLocation(lat, lon, speed, bearing, currentStreet)
@@ -403,7 +426,6 @@ class KapturProjectionCarActivity : CarActivity() {
             scope.launch {
                 val (road, city) = locationHelper.reverseGeocode(lat, lon)
                 currentStreet = road
-                dockStreetLabel?.text = "📍 $road"
                 if (city.isNotBlank() && prefs.prayerUseGps) prefs.prayerCity = city
             }
         }
@@ -434,13 +456,9 @@ class KapturProjectionCarActivity : CarActivity() {
 
     override fun onConfigurationChanged(configuration: Configuration) {
         super.onConfigurationChanged(configuration)
-        if (currentScreen == AppScreen.DASHBOARD) {
-            cockpitHomeView = null
-            renderDashboard()
-        }
-    }
-
-    private fun space(dpVal: Float) = View(this).apply {
-        layoutParams = LinearLayout.LayoutParams(UiFactory.dp(this@KapturProjectionCarActivity, dpVal), 1)
+        val screenToRestore = currentScreen
+        cockpitHomeView = null
+        buildCarUi()
+        if (screenToRestore != AppScreen.DASHBOARD) navigateTo(screenToRestore)
     }
 }
