@@ -353,28 +353,26 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
         txt.textSize = (h * 0.082f).coerceIn(15f, 28f)
         c.drawText(radioFreq.take(12), rightCx - w * 0.07f, h * 0.29f, txt)
 
-        // Compact, framed spectrum HUD keeps the image/background distinct from the audio effect.
-        val eqLeft = rightCx - w * 0.16f
-        val eqRight = rightCx + w * 0.16f
+        // A wider, low-opacity spectrum floats directly over the photo without a border or backing card.
+        val eqLeft = w * 0.51f
+        val eqRight = w * 0.96f
         val eqCy = h * 0.43f
-        val eqMaxH = h * 0.052f
-        drawSpectrumPanel(c, RectF(eqLeft - w * 0.035f, eqCy - h * 0.09f, eqRight + w * 0.035f, eqCy + h * 0.09f), t)
+        val eqMaxH = h * 0.09f
         drawEqualizerBars(c, eqLeft, eqRight, eqCy, eqMaxH, mirror = true, t = t)
 
-        // Bottom Transport Controls: Prev | Pause/Play | Next
+        // Larger Prev | Pause/Play | Next controls, centered along the bottom edge.
         val btnY = h * 0.905f
-        val btnGap = w * 0.075f
-        val btnR = (h * 0.055f).coerceIn(14f, 24f)
-        drawTransportControls(c, rightCx, btnY, btnGap, btnR, t)
+        val btnGap = w * 0.09f
+        val btnR = (h * 0.075f).coerceIn(18f, 28f)
+        drawTransportControls(c, w * 0.5f, btnY, btnGap, btnR, t)
     }
 
     private fun drawPortraitHud(c: Canvas, w: Float, h: Float, t: ThemePalette) {
-        // The spectrum remains visible in a compact top-right glass panel above the photo background.
-        val eqLeft = w * 0.58f
-        val eqRight = w * 0.94f
+        // Larger, translucent top-right spectrum with no panel or border over the photo.
+        val eqLeft = w * 0.54f
+        val eqRight = w * 0.98f
         val eqCy = h * 0.37f
-        val eqMaxH = h * 0.075f
-        drawSpectrumPanel(c, RectF(w * 0.54f, h * 0.235f, w * 0.98f, h * 0.505f), t)
+        val eqMaxH = h * 0.12f
         drawEqualizerBars(c, eqLeft, eqRight, eqCy, eqMaxH, mirror = false, t = t)
 
         // Bottom-left scrim behind radio readout & controls
@@ -399,40 +397,35 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
         txt.textSize = (h * 0.095f).coerceIn(14f, 24f)
         c.drawText(radioFreq.take(12), w * 0.18f, h * 0.835f, txt)
 
-        // Transport buttons under radio frequency
-        val btnR = (h * 0.062f).coerceIn(12f, 20f)
-        drawTransportControls(c, w * 0.25f, h * 0.92f, w * 0.16f, btnR, t)
+        // Larger transport controls centered at the bottom.
+        val btnR = (h * 0.07f).coerceIn(18f, 27f)
+        drawTransportControls(c, w * 0.5f, h * 0.92f, w * 0.12f, btnR, t)
     }
 
     private fun drawEqualizerBars(c: Canvas, left: Float, right: Float, baseY: Float, maxH: Float, mirror: Boolean, t: ThemePalette) {
-        val count = 22
+        val count = 24
         val step = (right - left) / count
-        val bw = (step * 0.62f).coerceAtLeast(2f)
+        val bw = (step * 0.48f).coerceAtLeast(2f)
         for (i in 0 until count) {
             val sampleIndex = (i * (smoothBars.size - 1) / (count - 1)).coerceIn(0, smoothBars.lastIndex)
             val amp = smoothBars[sampleIndex]
             val bx = left + i * step + (step - bw) * 0.5f
             val bh = (maxH * amp).coerceAtLeast(3f)
             if (mirror) {
-                p.shader = LinearGradient(bx, baseY - bh, bx, baseY + bh, t.accentBright, t.accent, Shader.TileMode.CLAMP)
+                p.shader = LinearGradient(
+                    bx, baseY - bh, bx, baseY + bh,
+                    UiFactory.withAlpha(t.accentBright, 138), UiFactory.withAlpha(t.accent, 92), Shader.TileMode.CLAMP
+                )
                 c.drawRoundRect(bx, baseY - bh, bx + bw, baseY + bh, 2f, 2f, p)
             } else {
-                p.shader = LinearGradient(bx, baseY - bh, bx, baseY, t.accentBright, UiFactory.withAlpha(t.accent, 140), Shader.TileMode.CLAMP)
+                p.shader = LinearGradient(
+                    bx, baseY - bh, bx, baseY,
+                    UiFactory.withAlpha(t.accentBright, 145), UiFactory.withAlpha(t.accent, 94), Shader.TileMode.CLAMP
+                )
                 c.drawRoundRect(bx, baseY - bh, bx + bw, baseY, 2f, 2f, p)
             }
         }
         p.shader = null
-    }
-
-    private fun drawSpectrumPanel(c: Canvas, bounds: RectF, t: ThemePalette) {
-        val radius = UiFactory.dp(context, 11f).toFloat()
-        p.shader = null
-        p.color = UiFactory.withAlpha(Color.parseColor("#08111E"), 168)
-        c.drawRoundRect(bounds, radius, radius, p)
-        s.shader = null
-        s.strokeWidth = UiFactory.dp(context, 0.8f).toFloat()
-        s.color = UiFactory.withAlpha(t.accentBright, 72)
-        c.drawRoundRect(bounds, radius, radius, s)
     }
 
     private fun drawFlowingWaves(c: Canvas, w: Float, h: Float, t: ThemePalette, isPortrait: Boolean) {
