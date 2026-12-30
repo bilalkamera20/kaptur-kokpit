@@ -85,7 +85,7 @@ class MediaController(
         val rv = RecyclerView(context).apply {
             layoutManager = LinearLayoutManager(context)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.42f)
-            background = UiFactory.glassCardBg(context, theme.cardBg, theme.cardStroke, 14f)
+            background = UiFactory.beveledPanelBg(context, theme, 14f, 1.4f)
             setPadding(UiFactory.dp(context, 4f), UiFactory.dp(context, 4f), UiFactory.dp(context, 4f), UiFactory.dp(context, 4f))
         }
         adapter = MediaAdapter()
@@ -96,7 +96,7 @@ class MediaController(
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.58f).apply {
                 marginStart = UiFactory.dp(context, 8f)
             }
-            background = UiFactory.glassCardBg(context, Color.BLACK, theme.cardStroke, 14f)
+            background = UiFactory.beveledPanelBg(context, theme, 14f, 1.5f, fillOverride = Color.BLACK)
         }
         val pv = android.view.LayoutInflater.from(context)
             .inflate(com.kaptur.kokpit.R.layout.kaptur_player_view, pWrap, false) as PlayerView

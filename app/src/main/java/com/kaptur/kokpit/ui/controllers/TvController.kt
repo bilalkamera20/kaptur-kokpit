@@ -69,7 +69,7 @@ class TvController(
         // TOP: Wide Live Video Player (52% height, edge-to-edge width)
         val pWrap = FrameLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.50f)
-            background = UiFactory.glassCardBg(context, Color.BLACK, theme.cardStroke, 14f)
+            background = UiFactory.beveledPanelBg(context, theme, 14f, 1.5f, fillOverride = Color.BLACK)
         }
         playerWrap = pWrap
         val pv = android.view.LayoutInflater.from(context)
@@ -127,13 +127,13 @@ class TvController(
         val search = EditText(context).apply {
             hint = "Kanal ara... (örn: TRT 1, ATV, Spor)"
             setHintTextColor(theme.textSecondary)
-            setTextColor(Color.parseColor("#F8FAFC"))
-            highlightColor = Color.parseColor("#4428C8F0")
+            setTextColor(theme.textPrimary)
+            highlightColor = theme.accentSoft
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
             textSize = 12.5f
             isSingleLine = true
             setPadding(UiFactory.dp(context, 12f), UiFactory.dp(context, 6f), UiFactory.dp(context, 12f), UiFactory.dp(context, 6f))
-            background = UiFactory.glassCardBg(context, theme.cardBgAlt, theme.cardStroke, 18f)
+            background = UiFactory.beveledPanelBg(context, theme, 18f, 1.1f, fillOverride = theme.cardBgAlt)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -162,7 +162,7 @@ class TvController(
         val lWrap = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.50f)
-            background = UiFactory.glassCardBg(context, theme.cardBg, theme.cardStroke, 14f)
+            background = UiFactory.beveledPanelBg(context, theme, 14f, 1.4f)
             setPadding(UiFactory.dp(context, 4f), UiFactory.dp(context, 4f), UiFactory.dp(context, 4f), UiFactory.dp(context, 4f))
         }
         listWrap = lWrap

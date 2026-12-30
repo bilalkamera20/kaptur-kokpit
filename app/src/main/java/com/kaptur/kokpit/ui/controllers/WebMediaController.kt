@@ -209,9 +209,9 @@ class WebMediaController(
             }
             .show()
         dlg.window?.setBackgroundDrawable(
-            UiFactory.glassCardBg(context, Color.parseColor("#F2101622"), currentTheme.accent, 18f, 1.5f)
+            UiFactory.beveledPanelBg(context, currentTheme, 18f, 1.5f, fillOverride = UiFactory.withAlpha(UiFactory.blend(currentTheme.bgTop, Color.BLACK, 0.35f), 246))
         )
-        dlg.findViewById<TextView>(android.R.id.title)?.setTextColor(currentTheme.accent)
+        dlg.findViewById<TextView>(android.R.id.title)?.setTextColor(currentTheme.accentBright)
     }
 
     private fun applyUserAgent() {

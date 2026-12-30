@@ -97,7 +97,7 @@ class MapController(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(UiFactory.dp(context, 10f), UiFactory.dp(context, 6f), UiFactory.dp(context, 8f), UiFactory.dp(context, 6f))
-            background = UiFactory.glassCardBg(context, Color.parseColor("#DD0C1524"), theme.cardStroke, 24f)
+            background = UiFactory.beveledPanelBg(context, theme, 24f, 1.4f, fillOverride = UiFactory.withAlpha(theme.bgTop, 224))
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -106,9 +106,9 @@ class MapController(
         }
         val input = EditText(context).apply {
             hint = "Gitmek istediğiniz yeri yazın..."
-            setHintTextColor(Color.parseColor("#8CA0BC"))
-            setTextColor(Color.parseColor("#F8FAFC"))
-            highlightColor = Color.parseColor("#4428C8F0")
+            setHintTextColor(theme.textSecondary)
+            setTextColor(theme.textPrimary)
+            highlightColor = theme.accentSoft
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
             textSize = 13f
             background = null
@@ -140,7 +140,7 @@ class MapController(
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
             setPadding(UiFactory.dp(context, 12f), UiFactory.dp(context, 9f), UiFactory.dp(context, 12f), UiFactory.dp(context, 9f))
-            background = UiFactory.glassCardBg(context, Color.parseColor("#EB0B1B2B"), theme.accentSecondary, 16f, 1.5f)
+            background = UiFactory.beveledPanelBg(context, theme, 16f, 1.5f, highlighted = true, fillOverride = UiFactory.withAlpha(theme.bgTop, 238))
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -195,9 +195,9 @@ class MapController(
         tripPill = TextView(context).apply {
             text = "0.0 km • 0dk • Ort 0 • 0.00G"
             textSize = 11f
-            setTextColor(Color.WHITE)
+            setTextColor(theme.textPrimary)
             setPadding(UiFactory.dp(context, 10f), UiFactory.dp(context, 6f), UiFactory.dp(context, 10f), UiFactory.dp(context, 6f))
-            background = UiFactory.glassCardBg(context, Color.parseColor("#DD0B1422"), theme.cardStroke, 18f)
+            background = UiFactory.beveledPanelBg(context, theme, 18f, 1.2f, fillOverride = UiFactory.withAlpha(theme.bgTop, 224))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         toolbar.addView(tripPill)
@@ -229,13 +229,13 @@ class MapController(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(UiFactory.dp(context, 10f), UiFactory.dp(context, 7f), UiFactory.dp(context, 10f), UiFactory.dp(context, 7f))
-            background = UiFactory.glassCardBg(context, Color.parseColor("#DD0B1524"), theme.cardStroke, 20f)
+            background = UiFactory.beveledPanelBg(context, theme, 20f, 1.4f, fillOverride = UiFactory.withAlpha(theme.bgTop, 228))
         }
         speedPill = TextView(context).apply {
             text = "0 km/s"
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(theme.accentSecondary)
+            setTextColor(theme.accentBright)
             setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 3f), UiFactory.dp(context, 8f), UiFactory.dp(context, 3f))
         }
         val limitBadge = TextView(context).apply {
@@ -256,7 +256,7 @@ class MapController(
             text = "Mevcut Yol"
             textSize = 12.5f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
+            setTextColor(theme.textPrimary)
             maxLines = 1
             setPadding(UiFactory.dp(context, 8f), 0, UiFactory.dp(context, 8f), 0)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -277,14 +277,15 @@ class MapController(
         val dial = com.kaptur.kokpit.ui.views.SpeedometerView(context).apply {
             style = com.kaptur.kokpit.ui.views.SpeedometerView.STYLE_ARC
             accentColor = theme.accent
+            accentBrightColor = theme.accentBright
             secondaryColor = theme.accentSecondary
+            trackColor = theme.gaugeTrack
             speedKmh = locationHelper.speedKmh
             compass = locationHelper.compassText()
-            val sz = UiFactory.dp(context, 90f)
+            val sz = UiFactory.dp(context, 94f)
             layoutParams = FrameLayout.LayoutParams(sz, sz, Gravity.END or Gravity.CENTER_VERTICAL).apply {
                 setMargins(0, UiFactory.dp(context, 10f), UiFactory.dp(context, 8f), 0)
             }
-            background = UiFactory.glassCardBg(context, Color.parseColor("#B8080D16"), theme.cardStroke, 45f, 1.2f)
         }
         mapSpeedDial = dial
         root.addView(dial)
@@ -296,9 +297,9 @@ class MapController(
         text = label
         textSize = 11.5f
         typeface = Typeface.DEFAULT_BOLD
-        setTextColor(Color.WHITE)
+        setTextColor(currentTheme.textPrimary)
         setPadding(UiFactory.dp(context, 9f), UiFactory.dp(context, 6f), UiFactory.dp(context, 9f), UiFactory.dp(context, 6f))
-        background = UiFactory.glassCardBg(context, Color.parseColor("#DD0B1626"), currentTheme.cardStroke, 14f)
+        background = UiFactory.beveledPanelBg(context, currentTheme, 14f, 1.2f, fillOverride = UiFactory.withAlpha(currentTheme.bgTop, 224))
         setOnClickListener { onClick() }
     }
 

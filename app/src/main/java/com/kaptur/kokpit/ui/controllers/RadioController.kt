@@ -101,19 +101,19 @@ class RadioController(
         val left = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.34f)
-            background = UiFactory.glassCardBg(context, theme.cardBg, theme.cardStroke, 14f)
+            background = UiFactory.beveledPanelBg(context, theme, 14f, 1.4f)
             setPadding(UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), UiFactory.dp(context, 6f))
         }
         val search = EditText(context).apply {
             hint = "Radyo ara... (Örn: Kral, TRT)"
             setHintTextColor(theme.textSecondary)
-            setTextColor(Color.parseColor("#F8FAFC"))
-            highlightColor = Color.parseColor("#4428C8F0")
+            setTextColor(theme.textPrimary)
+            highlightColor = theme.accentSoft
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
             textSize = 12f
             isSingleLine = true
             setPadding(UiFactory.dp(context, 10f), UiFactory.dp(context, 5f), UiFactory.dp(context, 10f), UiFactory.dp(context, 5f))
-            background = UiFactory.glassCardBg(context, theme.cardBgAlt, theme.cardStroke, 16f)
+            background = UiFactory.beveledPanelBg(context, theme, 16f, 1.1f, fillOverride = theme.cardBgAlt)
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -143,21 +143,21 @@ class RadioController(
                 marginStart = UiFactory.dp(context, 8f)
                 marginEnd = UiFactory.dp(context, 8f)
             }
-            background = UiFactory.glassCardBg(context, Color.parseColor("#CC050E18"), theme.cardStroke, 16f)
+            background = UiFactory.beveledPanelBg(context, theme, 16f, 1.5f, fillOverride = UiFactory.withAlpha(UiFactory.blend(theme.bgBottom, Color.BLACK, 0.35f), 232))
             setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 8f), UiFactory.dp(context, 8f), UiFactory.dp(context, 8f))
         }
         val specTitle = TextView(context).apply {
             text = "✦ ${SpectrumView.styleName(prefs.spectrumStyle)} • Dokun Değiştir"
             textSize = 10.5f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(theme.accentSecondary)
+            setTextColor(theme.accentBright)
             gravity = Gravity.CENTER
         }
         spectrumTitle = specTitle
         center.addView(specTitle)
 
         val spec = SpectrumView(context).apply {
-            primaryColor = theme.accentSecondary
+            primaryColor = theme.accentBright
             secondaryColor = theme.accent
             visualizerStyle = prefs.spectrumStyle
             getPlaybackService()?.let { attachAudioSession(it.exoPlayer.audioSessionId) }
@@ -193,9 +193,9 @@ class RadioController(
                 }
                 .show()
             dlg.window?.setBackgroundDrawable(
-                UiFactory.glassCardBg(context, Color.parseColor("#F2101622"), theme.accent, 18f, 1.5f)
+                UiFactory.beveledPanelBg(context, theme, 18f, 1.5f, fillOverride = UiFactory.withAlpha(UiFactory.blend(theme.bgTop, Color.BLACK, 0.35f), 246))
             )
-            dlg.findViewById<TextView>(android.R.id.title)?.setTextColor(theme.accent)
+            dlg.findViewById<TextView>(android.R.id.title)?.setTextColor(theme.accentBright)
         })
         center.addView(specBtns)
         body.addView(center)
@@ -205,13 +205,15 @@ class RadioController(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.24f)
-            background = UiFactory.glassCardBg(context, theme.cardBg, theme.cardStroke, 16f)
+            background = UiFactory.beveledPanelBg(context, theme, 16f, 1.4f)
             setPadding(UiFactory.dp(context, 4f), UiFactory.dp(context, 4f), UiFactory.dp(context, 4f), UiFactory.dp(context, 4f))
         }
         val sv = SpeedometerView(context).apply {
             style = SpeedometerView.STYLE_ARC
             accentColor = theme.accent
+            accentBrightColor = theme.accentBright
             secondaryColor = theme.accentSecondary
+            trackColor = theme.gaugeTrack
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT)
         }
         speedView = sv

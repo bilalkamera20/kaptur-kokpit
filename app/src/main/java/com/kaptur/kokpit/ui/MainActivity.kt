@@ -887,6 +887,7 @@ class MainActivity : AppCompatActivity() {
         voiceOverlay?.background = UiFactory.beveledPanelBg(this, theme, radiusDp = 22f, strokeDp = 2f, fillOverride = Color.parseColor("#F50A0604"))
         refreshBrandHeader()
         updateSidebarHighlights()
+        tvView = null
         dashboardCtrl.updateTheme(theme)
     }
 

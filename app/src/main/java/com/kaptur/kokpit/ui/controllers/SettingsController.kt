@@ -485,7 +485,7 @@ class SettingsController(
                 setText(currentValue)
                 setTextColor(Color.parseColor("#F8FAFC"))
                 setHintTextColor(Color.parseColor("#8595AE"))
-                highlightColor = Color.parseColor("#4428C8F0")
+                highlightColor = currentTheme.accentSoft
                 importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
                     setTextSelectHandle(android.graphics.drawable.ColorDrawable(currentTheme.accent))
@@ -493,7 +493,7 @@ class SettingsController(
                 hint = title
                 textSize = 14f
                 setPadding(UiFactory.dp(context, 14f), UiFactory.dp(context, 12f), UiFactory.dp(context, 14f), UiFactory.dp(context, 12f))
-                background = UiFactory.glassCardBg(context, Color.parseColor("#1B2436"), currentTheme.accent, 12f, 1.4f)
+                background = UiFactory.beveledPanelBg(context, currentTheme, 12f, 1.4f, fillOverride = currentTheme.cardBgAlt)
             }
             wrap.addView(input)
             val dlg = AlertDialog.Builder(context)
@@ -511,18 +511,24 @@ class SettingsController(
 
     private fun tintDialogDark(dlg: AlertDialog) {
         dlg.window?.setBackgroundDrawable(
-            UiFactory.glassCardBg(context, Color.parseColor("#F2101622"), currentTheme.accent, 18f, 1.5f)
+            UiFactory.beveledPanelBg(
+                context,
+                currentTheme,
+                18f,
+                1.6f,
+                fillOverride = UiFactory.withAlpha(UiFactory.blend(currentTheme.bgTop, Color.BLACK, 0.35f), 246)
+            )
         )
-        dlg.findViewById<TextView>(android.R.id.title)?.setTextColor(currentTheme.accent)
-        dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(currentTheme.accent)
-        dlg.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(Color.parseColor("#9DA8BD"))
+        dlg.findViewById<TextView>(android.R.id.title)?.setTextColor(currentTheme.accentBright)
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(currentTheme.accentBright)
+        dlg.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(currentTheme.textSecondary)
     }
 
     private fun addCatRow(area: LinearLayout, emoji: String, badgeColorHex: String, title: String, desc: String, onClick: () -> Unit) {
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(UiFactory.dp(context, 12f), UiFactory.dp(context, 12f), UiFactory.dp(context, 14f), UiFactory.dp(context, 12f))
-            background = UiFactory.glassCardBg(context, currentTheme.cardBg, currentTheme.cardStroke, 18f)
+            background = UiFactory.beveledPanelBg(context, currentTheme, 18f, 1.4f)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = UiFactory.dp(context, 8f) }
             setOnClickListener { onClick() }
         }
@@ -530,7 +536,7 @@ class SettingsController(
             text = emoji; textSize = 20f; gravity = Gravity.CENTER
             val sz = UiFactory.dp(context, 44f)
             layoutParams = LinearLayout.LayoutParams(sz, sz)
-            background = UiFactory.glassCardBg(context, Color.parseColor(badgeColorHex), Color.parseColor("#33FFFFFF"), 12f, 1f)
+            background = UiFactory.glassCardBg(context, Color.parseColor(badgeColorHex), Color.parseColor("#44FFFFFF"), 12f, 1f)
         }
         val texts = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -539,7 +545,7 @@ class SettingsController(
         }
         texts.addView(TextView(context).apply { text = title; textSize = 14.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(currentTheme.textPrimary) })
         texts.addView(TextView(context).apply { text = desc; textSize = 11.5f; setTextColor(currentTheme.textSecondary) })
-        row.addView(badge); row.addView(texts); row.addView(TextView(context).apply { text = "›"; textSize = 22f; setTextColor(currentTheme.accent) })
+        row.addView(badge); row.addView(texts); row.addView(TextView(context).apply { text = "›"; textSize = 22f; setTextColor(currentTheme.accentBright) })
         area.addView(row)
     }
 
@@ -547,7 +553,7 @@ class SettingsController(
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(UiFactory.dp(context, 14f), UiFactory.dp(context, 10f), UiFactory.dp(context, 14f), UiFactory.dp(context, 10f))
-            background = UiFactory.glassCardBg(context, currentTheme.cardBg, currentTheme.cardStroke, 16f)
+            background = UiFactory.beveledPanelBg(context, currentTheme, 16f, 1.3f)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = UiFactory.dp(context, 7f) }
         }
         val texts = LinearLayout(context).apply {
@@ -565,7 +571,7 @@ class SettingsController(
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(UiFactory.dp(context, 14f), UiFactory.dp(context, 11f), UiFactory.dp(context, 14f), UiFactory.dp(context, 11f))
-            background = UiFactory.glassCardBg(context, currentTheme.cardBg, currentTheme.cardStroke, 16f)
+            background = UiFactory.beveledPanelBg(context, currentTheme, 16f, 1.3f)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = UiFactory.dp(context, 7f) }
             setOnClickListener { onClick() }
         }
@@ -575,7 +581,7 @@ class SettingsController(
         }
         texts.addView(TextView(context).apply { text = title; textSize = 13.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(currentTheme.textPrimary) })
         texts.addView(TextView(context).apply { text = subtitle; textSize = 11f; setTextColor(currentTheme.textSecondary) })
-        row.addView(texts); row.addView(TextView(context).apply { text = "›"; textSize = 20f; setTextColor(currentTheme.accent) })
+        row.addView(texts); row.addView(TextView(context).apply { text = "›"; textSize = 20f; setTextColor(currentTheme.accentBright) })
         area.addView(row)
     }
 
@@ -583,12 +589,12 @@ class SettingsController(
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(UiFactory.dp(context, 14f), UiFactory.dp(context, 10f), UiFactory.dp(context, 14f), UiFactory.dp(context, 10f))
-            background = UiFactory.glassCardBg(context, currentTheme.cardBg, currentTheme.cardStroke, 16f)
+            background = UiFactory.beveledPanelBg(context, currentTheme, 16f, 1.3f)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = UiFactory.dp(context, 7f) }
         }
         val top = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val lbl = TextView(context).apply { text = title; textSize = 13f; typeface = Typeface.DEFAULT_BOLD; setTextColor(currentTheme.textPrimary); layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }
-        val valTv = TextView(context).apply { text = String.format("%.2f", value); textSize = 12f; setTextColor(currentTheme.accent) }
+        val valTv = TextView(context).apply { text = String.format("%.2f", value); textSize = 12f; setTextColor(currentTheme.accentBright) }
         top.addView(lbl); top.addView(valTv)
         val seek = SeekBar(context).apply {
             max = 100; progress = (((value - minVal) / (maxVal - minVal)) * 100).toInt().coerceIn(0, 100)
@@ -609,10 +615,10 @@ class SettingsController(
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(UiFactory.dp(context, 14f), UiFactory.dp(context, 12f), UiFactory.dp(context, 14f), UiFactory.dp(context, 12f))
-            background = UiFactory.glassCardBg(context, currentTheme.cardBgAlt, currentTheme.accent, 16f)
+            background = UiFactory.beveledPanelBg(context, currentTheme, 16f, 1.5f, highlighted = true, fillOverride = currentTheme.cardBgAlt)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = UiFactory.dp(context, 8f) }
         }
-        box.addView(TextView(context).apply { text = title; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(currentTheme.accent) })
+        box.addView(TextView(context).apply { text = title; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(currentTheme.accentBright) })
         box.addView(TextView(context).apply { text = body; textSize = 11.5f; setTextColor(currentTheme.textSecondary); setPadding(0, UiFactory.dp(context, 4f), 0, 0) })
         area.addView(box)
     }
