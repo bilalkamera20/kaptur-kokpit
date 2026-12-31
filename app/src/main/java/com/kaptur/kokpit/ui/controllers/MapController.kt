@@ -67,7 +67,7 @@ class MapController(
     private var routeDetail: TextView? = null
     private var searchInput: EditText? = null
     private var mapSpectrum: SpectrumView? = null
-    private var mapSpectrumPanel: FrameLayout? = null
+    private var mapSpectrumPanel: View? = null
     private var mediaControlsActive = false
     private var currentTheme: ThemePalette = com.kaptur.kokpit.data.Themes.byId(prefs.themeId)
 
@@ -354,27 +354,23 @@ class MapController(
 
         root.addView(bottomWrap)
 
-        // Decorative spectrum only: no radio/source/title/transport media card on the map.
+        // Large, standalone transparent spectrum overlay: no backing panel or colored border.
         val screenWidthDp = context.resources.displayMetrics.widthPixels /
             context.resources.displayMetrics.density
-        val spectrumPanel = FrameLayout(context).apply {
-            setPadding(UiFactory.dp(context, 6f), UiFactory.dp(context, 4f), UiFactory.dp(context, 6f), UiFactory.dp(context, 4f))
-            background = UiFactory.beveledPanelBg(context, theme, 14f, 0.8f, fillOverride = UiFactory.withAlpha(theme.bgTop, 132))
-            layoutParams = FrameLayout.LayoutParams(
-                UiFactory.dp(context, screenWidthDp.coerceAtMost(168f).coerceAtLeast(124f)),
-                UiFactory.dp(context, 48f),
-                Gravity.END or Gravity.TOP
-            ).apply { setMargins(0, UiFactory.dp(context, 72f), UiFactory.dp(context, 8f), 0) }
-        }
+        val spectrumWidthDp = (screenWidthDp * 0.66f).coerceIn(220f, 340f)
         val spectrum = SpectrumView(context).apply {
             visualizerStyle = prefs.navigationSpectrumStyle
             primaryColor = theme.accentBright
             secondaryColor = theme.accentSecondary
-            alpha = 0.86f
+            alpha = 0.92f
             contentDescription = "Navigasyon spektrumu: ${SpectrumView.styleName(visualizerStyle)}. Stili değiştirmek için dokunun"
             isClickable = true
             isFocusable = true
-            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            layoutParams = FrameLayout.LayoutParams(
+                UiFactory.dp(context, spectrumWidthDp),
+                UiFactory.dp(context, 72f),
+                Gravity.END or Gravity.TOP
+            ).apply { setMargins(0, UiFactory.dp(context, 72f), UiFactory.dp(context, 8f), 0) }
             setOnClickListener {
                 val nextName = cycleStyle()
                 prefs.navigationSpectrumStyle = visualizerStyle
@@ -382,10 +378,9 @@ class MapController(
                 Toast.makeText(context, "Navigasyon spektrumu: $nextName", Toast.LENGTH_SHORT).show()
             }
         }
-        spectrumPanel.addView(spectrum)
         mapSpectrum = spectrum
-        mapSpectrumPanel = spectrumPanel
-        root.addView(spectrumPanel)
+        mapSpectrumPanel = spectrum
+        root.addView(spectrum)
 
         // Subdued analog speedometer at lower-right, clear of the map's bottom controls.
         val dialSizeDp = (screenWidthDp * 0.38f).coerceIn(136f, 176f)
