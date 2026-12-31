@@ -94,8 +94,23 @@ class TvController(
             keepScreenOn = true
         }
         playerView = pv
+        pv.resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
         getPlaybackService()?.let { svc ->
             if (!svc.currentIsRadio) pv.player = svc.exoPlayer
+        }
+        var lastVideoTapAt = 0L
+        pv.setOnTouchListener { _, event ->
+            if (event.actionMasked == android.view.MotionEvent.ACTION_UP) {
+                val now = android.os.SystemClock.uptimeMillis()
+                if (isFullscreen && lastVideoTapAt > 0L && now - lastVideoTapAt <= 360L) {
+                    lastVideoTapAt = 0L
+                    toggleFullscreen()
+                    true
+                } else {
+                    lastVideoTapAt = now
+                    false
+                }
+            } else false
         }
         pWrap.addView(pv)
 
@@ -118,9 +133,21 @@ class TvController(
             maxLines = 1
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
+        var fitToView = true
+        val fitBtn = UiFactory.pillButton(context, "⤢ Sığdır", theme) {}
+        fitBtn.setOnClickListener {
+            fitToView = !fitToView
+            pv.resizeMode = if (fitToView) {
+                androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+            } else {
+                androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            }
+            fitBtn.text = if (fitToView) "⤢ Sığdır" else "↔ Doldur"
+        }
         val fsBtn = UiFactory.pillButton(context, "⛶ Tam Ekran", theme) {
             toggleFullscreen()
         }
+        overlayTop.addView(fitBtn)
         overlayTop.addView(nowPlayingLabel)
         overlayTop.addView(fsBtn)
         pWrap.addView(overlayTop)

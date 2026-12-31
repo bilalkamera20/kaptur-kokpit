@@ -486,7 +486,9 @@ class DashboardController(
 
         when (mode) {
             "tv", "media" -> {
-                val pv = PlayerView(context).apply {
+                val pv = android.view.LayoutInflater.from(context)
+                    .inflate(com.kaptur.kokpit.R.layout.kaptur_player_view, liveBox, false) as PlayerView
+                pv.apply {
                     useController = false
                     keepScreenOn = true
                     player = if (svc?.currentIsVideo == true) svc.exoPlayer else null
@@ -540,9 +542,46 @@ class DashboardController(
 
     private fun buildHomeInlineStage(content: View, mode: String, title: String, isWeb: Boolean): View {
         var onStageTouched: (() -> Unit)? = null
+        var onVideoDoubleTap: (() -> Unit)? = null
+        var controlsOverlay: View? = null
+        var lastTapAt = 0L
+        var lastTapWasVideo = false
+        var consumeDoubleTap = false
         val stage = object : FrameLayout(context) {
             override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                    val controls = controlsOverlay
+                    val hitControls = controls?.visibility == View.VISIBLE &&
+                        event.x >= controls.left && event.x <= controls.right &&
+                        event.y >= controls.top && event.y <= controls.bottom
+                    val now = android.os.SystemClock.uptimeMillis()
+                    if (!hitControls && lastTapWasVideo && now - lastTapAt <= 360L) {
+                        lastTapAt = 0L
+                        lastTapWasVideo = false
+                        consumeDoubleTap = true
+                        onVideoDoubleTap?.invoke()
+                        return true
+                    }
+                    if (hitControls) {
+                        lastTapAt = 0L
+                        lastTapWasVideo = false
+                    }
+                }
+                if (consumeDoubleTap) {
+                    if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                        consumeDoubleTap = false
+                    }
+                    return true
+                }
                 if (event.actionMasked == MotionEvent.ACTION_UP) onStageTouched?.invoke()
+                if (event.actionMasked == MotionEvent.ACTION_UP) {
+                    val controls = controlsOverlay
+                    val hitControls = controls?.visibility == View.VISIBLE &&
+                        event.x >= controls.left && event.x <= controls.right &&
+                        event.y >= controls.top && event.y <= controls.bottom
+                    lastTapAt = android.os.SystemClock.uptimeMillis()
+                    lastTapWasVideo = !hitControls
+                }
                 return super.dispatchTouchEvent(event)
             }
         }.apply {
@@ -551,30 +590,43 @@ class DashboardController(
         }
         (content.parent as? ViewGroup)?.removeView(content)
         stage.addView(content, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        val overlay = buildHomeMediaInfoPanel(mode, title, isWeb)
+        val overlay = buildHomeMediaInfoPanel(mode, title, isWeb) as FrameLayout
+        controlsOverlay = overlay.findViewWithTag("home_media_transport") as View
         stage.addView(
             overlay,
-            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, UiFactory.dp(context, 48f), Gravity.BOTTOM)
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
         )
         val hideOverlay = Runnable {
-            overlay.animate().cancel()
-            overlay.animate().alpha(0f).setDuration(220L).withEndAction { overlay.visibility = View.GONE }.start()
+            controlsOverlay?.animate()?.cancel()
+            controlsOverlay?.animate()?.alpha(0f)?.setDuration(220L)?.withEndAction {
+                controlsOverlay?.visibility = View.GONE
+            }?.start()
         }
         fun revealOverlay() {
-            overlay.removeCallbacks(hideOverlay)
-            overlay.animate().cancel()
-            overlay.visibility = View.VISIBLE
-            overlay.alpha = 1f
-            overlay.postDelayed(hideOverlay, 4000L)
+            val controls = controlsOverlay ?: return
+            controls.removeCallbacks(hideOverlay)
+            controls.animate().cancel()
+            controls.visibility = View.VISIBLE
+            controls.alpha = 1f
+            controls.postDelayed(hideOverlay, 4000L)
         }
         onStageTouched = { revealOverlay() }
+        onVideoDoubleTap = {
+            val target = when (mode) {
+                "media" -> AppScreen.MEDIA
+                "youtube" -> AppScreen.YOUTUBE
+                "ym" -> AppScreen.YM
+                else -> AppScreen.TV
+            }
+            onOpenScreen(target)
+        }
         stage.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(view: View) {
                 revealOverlay()
             }
             override fun onViewDetachedFromWindow(view: View) {
-                overlay.removeCallbacks(hideOverlay)
-                overlay.animate().cancel()
+                controlsOverlay?.removeCallbacks(hideOverlay)
+                controlsOverlay?.animate()?.cancel()
             }
         })
         return stage
@@ -589,19 +641,14 @@ class DashboardController(
             if (!isWeb) getPlaybackService()?.let { attachAudioSession(it.exoPlayer.audioSessionId) }
             isAnimating = isWeb || getPlaybackService()?.exoPlayer?.isPlaying == true
             alpha = 0.28f
-            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.BOTTOM)
+            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 210f), UiFactory.dp(context, 54f), Gravity.TOP or Gravity.END).apply {
+                setMargins(0, UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), 0)
+            }
             contentDescription = "Canlı ses spektrumu"
         }
         heroSpectrumView = spectrum
         panel.addView(spectrum)
-        val controls = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(UiFactory.dp(context, 7f), UiFactory.dp(context, 3f), UiFactory.dp(context, 7f), UiFactory.dp(context, 3f))
-            setBackgroundColor(Color.parseColor("#66070B12"))
-            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER)
-        }
-        val label = TextView(context).apply {
+        val titleLabel = TextView(context).apply {
             text = title
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
@@ -609,11 +656,22 @@ class DashboardController(
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
-            setPadding(UiFactory.dp(context, 3f), 0, UiFactory.dp(context, 3f), 0)
+            setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 3f), UiFactory.dp(context, 8f), UiFactory.dp(context, 3f))
+            setBackgroundColor(Color.parseColor("#55303030"))
+            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 190f), UiFactory.dp(context, 34f), Gravity.BOTTOM or Gravity.START).apply {
+                setMargins(UiFactory.dp(context, 6f), 0, 0, UiFactory.dp(context, 6f))
+            }
         }
-        homeInlineTitle = label
-        controls.addView(label)
+        homeInlineTitle = titleLabel
+        panel.addView(titleLabel)
+        val controls = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(UiFactory.dp(context, 6f), UiFactory.dp(context, 4f), UiFactory.dp(context, 6f), UiFactory.dp(context, 4f))
+            setBackgroundColor(Color.parseColor("#66070B12"))
+            tag = "home_media_transport"
+            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 164f), UiFactory.dp(context, 58f), Gravity.CENTER)
+        }
         fun addControl(label: String, action: String) {
             val description = when (action) {
                 "prev" -> "Önceki"
@@ -628,12 +686,12 @@ class DashboardController(
                     "next" -> getPlaybackService()?.skipNext()
                 }
             }.apply {
-                textSize = 11f
+                textSize = 13f
                 contentDescription = description
                 setPadding(UiFactory.dp(context, 3f), 0, UiFactory.dp(context, 3f), 0)
-                layoutParams = LinearLayout.LayoutParams(UiFactory.dp(context, 40f), UiFactory.dp(context, 40f)).apply {
-                    marginStart = UiFactory.dp(context, 3f)
-                    marginEnd = UiFactory.dp(context, 3f)
+                layoutParams = LinearLayout.LayoutParams(UiFactory.dp(context, 44f), UiFactory.dp(context, 44f)).apply {
+                    marginStart = UiFactory.dp(context, 2f)
+                    marginEnd = UiFactory.dp(context, 2f)
                 }
             })
         }
