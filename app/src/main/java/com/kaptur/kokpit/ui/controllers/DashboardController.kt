@@ -403,13 +403,13 @@ class DashboardController(
             primaryColor = theme.accentBright
             secondaryColor = theme.accent
             layoutParams = FrameLayout.LayoutParams(
-                UiFactory.dp(context, 250f),
-                UiFactory.dp(context, 78f),
+                UiFactory.dp(context, 280f),
+                UiFactory.dp(context, 88f),
                 Gravity.TOP or Gravity.END
             ).apply {
                 setMargins(0, UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), 0)
             }
-            alpha = 0.68f
+            alpha = 0.84f
             contentDescription = "Canlı ses spektrumu"
             setHomeMediaSpectrumClick(this)
         }
@@ -728,8 +728,8 @@ class DashboardController(
             primaryColor = currentTheme.accentBright
             secondaryColor = currentTheme.accent
             bindHomeSpectrumSource(this, mode, getPlaybackService())
-            alpha = 0.68f
-            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 250f), UiFactory.dp(context, 78f), Gravity.TOP or Gravity.END).apply {
+            alpha = 0.84f
+            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 280f), UiFactory.dp(context, 88f), Gravity.TOP or Gravity.END).apply {
                 setMargins(0, UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), 0)
             }
             contentDescription = "Canlı ses spektrumu"
@@ -748,8 +748,8 @@ class DashboardController(
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, UiFactory.dp(context, 2f), UiFactory.dp(context, 6f), UiFactory.dp(context, 2f))
             setShadowLayer(UiFactory.dp(context, 3f).toFloat(), 0f, UiFactory.dp(context, 1f).toFloat(), Color.BLACK)
-            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 250f), UiFactory.dp(context, 36f), Gravity.TOP or Gravity.END).apply {
-                setMargins(0, UiFactory.dp(context, 84f), UiFactory.dp(context, 6f), 0)
+            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 280f), UiFactory.dp(context, 36f), Gravity.TOP or Gravity.END).apply {
+                setMargins(0, UiFactory.dp(context, 94f), UiFactory.dp(context, 6f), 0)
             }
         }
         homeInlineTitle = titleLabel

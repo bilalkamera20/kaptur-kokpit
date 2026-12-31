@@ -23,7 +23,8 @@ class PrefsManager(context: Context) {
         set(value) = prefs.edit().putString("brand_name", value.trim().ifEmpty { "KAPTUR" }).apply()
 
     var signatureText: String
-        get() = prefs.getString("signature_text", "Kaptur Kokpit") ?: "Kaptur Kokpit"
+        get() = (prefs.getString("signature_text", "") ?: "")
+            .takeUnless { it == "Kaptur Kokpit" }.orEmpty()
         set(value) = prefs.edit().putString("signature_text", value.trim()).apply()
 
     var customLogoUri: String
@@ -35,8 +36,9 @@ class PrefsManager(context: Context) {
         set(value) = prefs.edit().putString("home_hero_image_uri", value).apply()
 
     var homeGreetingText: String
-        get() = prefs.getString("home_greeting_text", "Yolun Açık olsun") ?: "Yolun Açık olsun"
-        set(value) = prefs.edit().putString("home_greeting_text", value.trim().ifEmpty { "Yolun Açık olsun" }).apply()
+        get() = (prefs.getString("home_greeting_text", "") ?: "")
+            .takeUnless { it == "Yolun Açık olsun" || it == "Kaptur Kokpit" }.orEmpty()
+        set(value) = prefs.edit().putString("home_greeting_text", value.trim()).apply()
 
     var homeGreetingColor: Int
         get() = prefs.getInt("home_greeting_color", Int.MIN_VALUE)
@@ -316,8 +318,20 @@ class PrefsManager(context: Context) {
         set(value) = prefs.edit().putInt("spectrum_style", value).apply()
 
     var mediaSpectrumStyle: Int
-        get() = prefs.getInt("media_spectrum_style", 0)
-        set(value) = prefs.edit().putInt("media_spectrum_style", value).apply()
+        get() {
+            if (prefs.getInt("media_spectrum_design_version", 0) < 1) {
+                prefs.edit()
+                    .putInt("media_spectrum_style", 14)
+                    .putInt("media_spectrum_design_version", 1)
+                    .apply()
+                return 14
+            }
+            return prefs.getInt("media_spectrum_style", 14)
+        }
+        set(value) = prefs.edit()
+            .putInt("media_spectrum_style", value)
+            .putInt("media_spectrum_design_version", 1)
+            .apply()
 
     var useExternalVoiceAssistant: Boolean
         get() = prefs.getBoolean("use_external_voice_assistant", false)

@@ -159,10 +159,10 @@ class SettingsController(
         addSwitchRow(area, "Giriş Animasyonu", "Uygulama açılışında kokpit logosunu göster", prefs.introAnimation) { prefs.introAnimation = it }
         addSwitchRow(area, "Kaldığı Yerden Devam Et", "Son açılan ekran ve medyayı hatırla", prefs.resumeLastMedia) { prefs.resumeLastMedia = it }
         addTextEditRow(area, "Marka / Logo Adı", prefs.brandName) { prefs.brandName = it; onLogoChanged() }
-        addTextEditRow(area, "İmza Yazısı", prefs.signatureText) { prefs.signatureText = it; onLogoChanged() }
-        addActionRow(area, "Özel Logo Görseli Seç", if (prefs.customLogoUri.isNotBlank()) "Özel görsel seçili" else "Varsayılan Kaptur amblemi") { onPickLogoImage() }
-        addActionRow(area, "Ana Ekran Fotoğrafı", if (prefs.homeHeroImageUri.isNotBlank()) "Fotoğraf seçili — değiştirmek için dokunun" else "Kendi fotoğrafınızı veya araç fotoğrafını seçin") { onPickHeroImage() }
-        addTextEditRow(area, "Fotoğraf Üstü Karşılama Yazısı", prefs.homeGreetingText) {
+        addTextEditRow(area, "İmza Yazısı (isteğe bağlı)", prefs.signatureText) { prefs.signatureText = it; onLogoChanged() }
+        addActionRow(area, "Özel Logo Görseli Seç", if (prefs.customLogoUri.isNotBlank()) "Özel görsel seçili" else "Varsayılan Captur logosu") { onPickLogoImage() }
+        addActionRow(area, "Ana Ekran Fotoğrafı", if (prefs.homeHeroImageUri.isNotBlank()) "Fotoğraf seçili — değiştirmek için dokunun" else "Gömülü Captur fotoğrafı kullanılıyor — değiştirmek için dokunun") { onPickHeroImage() }
+        addTextEditRow(area, "Fotoğraf Üstü Karşılama Yazısı (isteğe bağlı)", prefs.homeGreetingText) {
             prefs.homeGreetingText = it
             onGreetingChanged()
         }

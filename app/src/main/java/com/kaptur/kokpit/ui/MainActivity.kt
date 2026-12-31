@@ -1024,13 +1024,15 @@ class MainActivity : AppCompatActivity() {
             layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
         }
         splash.addView(ImageView(this).apply {
-            setImageResource(if (currentTheme.isCopperLogo) R.drawable.kaptur_emblem_copper else R.drawable.kaptur_emblem)
+            setImageResource(R.drawable.default_captur_logo)
             val sz = UiFactory.dp(this@MainActivity, 140f)
             layoutParams = LinearLayout.LayoutParams(sz, sz)
         })
         splash.addView(TextView(this).apply { text = prefs.brandName; textSize = 26f; typeface = Typeface.DEFAULT_BOLD; setTextColor(currentTheme.accentBright); setPadding(0, UiFactory.dp(this@MainActivity, 10f), 0, 0) })
         val greet = if (prefs.userName.isNotBlank()) "Hoş geldiniz, ${prefs.userName}" else prefs.signatureText
-        splash.addView(TextView(this).apply { text = greet; textSize = 14f; setTextColor(currentTheme.textSecondary) })
+        if (greet.isNotBlank()) {
+            splash.addView(TextView(this).apply { text = greet; textSize = 14f; setTextColor(currentTheme.textSecondary) })
+        }
         rootFrame.addView(splash)
         splash.animate().alpha(0f).setStartDelay(950L).setDuration(400L).withEndAction { rootFrame.removeView(splash) }.start()
     }
@@ -1229,14 +1231,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun refreshBrandHeader() {
         brandTitleLabel?.text = prefs.brandName
-        brandSignLabel?.text = prefs.signatureText.ifBlank { "Kokpit" }
+        brandSignLabel?.text = prefs.signatureText
+        brandSignLabel?.visibility = if (prefs.signatureText.isBlank()) View.GONE else View.VISIBLE
         val custom = prefs.customLogoUri
         if (custom.isNotBlank()) {
             try { brandLogoImg?.setImageURI(Uri.parse(custom)); return } catch (_: Exception) {}
         }
-        brandLogoImg?.setImageResource(
-            if (currentTheme.isCopperLogo) R.drawable.kaptur_emblem_copper else R.drawable.kaptur_emblem
-        )
+        brandLogoImg?.setImageResource(R.drawable.default_captur_logo)
     }
 
     private fun applyTheme(theme: ThemePalette) {

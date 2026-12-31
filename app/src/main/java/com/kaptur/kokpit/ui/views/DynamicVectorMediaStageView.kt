@@ -17,6 +17,7 @@ import android.net.Uri
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
+import com.kaptur.kokpit.R
 import com.kaptur.kokpit.data.ThemePalette
 import com.kaptur.kokpit.data.Themes
 import kotlin.math.PI
@@ -65,7 +66,7 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
     var greetingName: String = ""
         set(value) { field = value; invalidate() }
 
-    var greetingText: String = "Yolun Açık olsun"
+    var greetingText: String = ""
         set(value) { field = value; invalidate() }
 
     var greetingColor: Int = Color.TRANSPARENT
@@ -120,7 +121,7 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
     }
 
     private fun decodeHomeBitmap(uri: String): Bitmap? {
-        if (uri.isBlank()) return null
+        if (uri.isBlank()) return decodeBundledHomeBitmap()
         return try {
             val parsed = Uri.parse(uri)
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -131,8 +132,18 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
             val options = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.RGB_565 }
             context.contentResolver.openInputStream(parsed)?.use { BitmapFactory.decodeStream(it, null, options) }
         } catch (_: Exception) {
-            null
+            decodeBundledHomeBitmap()
         }
+    }
+
+    private fun decodeBundledHomeBitmap(): Bitmap? = try {
+        BitmapFactory.decodeResource(
+            context.resources,
+            R.drawable.home_default_car,
+            BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }
+        )
+    } catch (_: Exception) {
+        null
     }
 
     override fun onAttachedToWindow() {
@@ -314,27 +325,37 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
     private fun homePhotoDst(w: Float, h: Float) = RectF(0f, 0f, w, h)
 
     private fun drawGreeting(c: Canvas, w: Float, h: Float, t: ThemePalette) {
+        val hasGreeting = greetingText.isNotBlank()
+        val hasName = greetingName.isNotBlank()
+        if (!hasGreeting && !hasName) return
+
         val left = w * 0.045f
         val top = h * (if (homeBitmap != null) 0.245f else 0.045f)
         val minTextPx = UiFactory.dp(context, 13f).toFloat()
         val maxTextPx = UiFactory.dp(context, 26f).toFloat()
         val greetingSize = (h * 0.04f).coerceIn(minTextPx, maxTextPx) * greetingSizeScale
         val nameSize = (h * 0.038f).coerceIn(minTextPx, maxTextPx) * greetingSizeScale
-        txt.typeface = Typeface.DEFAULT_BOLD
-        txt.textSize = greetingSize
-        val greetingMetrics = txt.fontMetrics
-        val nameMetrics = if (greetingName.isNotBlank()) {
+        val greetingMetrics = if (hasGreeting) {
+            txt.typeface = Typeface.DEFAULT_BOLD
+            txt.textSize = greetingSize
+            txt.fontMetrics
+        } else null
+        val nameMetrics = if (hasName) {
             txt.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             txt.textSize = nameSize
             txt.fontMetrics
         } else null
         val pad = UiFactory.dp(context, 6f).toFloat()
-        val firstBaseline = top + pad - greetingMetrics.ascent
-        val secondBaseline = if (nameMetrics != null) {
+        val primaryMetrics = greetingMetrics ?: nameMetrics ?: return
+        val firstBaseline = top + pad - primaryMetrics.ascent
+        val secondBaseline = if (greetingMetrics != null && nameMetrics != null) {
             firstBaseline + greetingMetrics.descent + UiFactory.dp(context, 2f) - nameMetrics.ascent
         } else firstBaseline
-        val boxBottom = if (nameMetrics != null) secondBaseline + nameMetrics.descent + pad
-            else firstBaseline + greetingMetrics.descent + pad
+        val boxBottom = when {
+            greetingMetrics != null && nameMetrics != null -> secondBaseline + nameMetrics.descent + pad
+            greetingMetrics != null -> firstBaseline + greetingMetrics.descent + pad
+            else -> firstBaseline + (nameMetrics?.descent ?: 0f) + pad
+        }
         val box = RectF(left, top, w * 0.58f, boxBottom)
         val radius = UiFactory.dp(context, 8f).toFloat()
         p.color = Color.parseColor("#22030A12")
@@ -345,16 +366,18 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
         c.save()
         c.clipRect(textLeft, box.top, textRight, box.bottom)
         txt.textAlign = Paint.Align.LEFT
-        txt.typeface = Typeface.DEFAULT_BOLD
-        txt.color = if (greetingColor != Color.TRANSPARENT) greetingColor else t.accentBright
-        txt.textSize = greetingSize
         txt.setShadowLayer(2f, 0f, 1f, Color.BLACK)
-        c.drawText(ellipsizeSingleLine(greetingText, txt, availableWidth), textLeft, firstBaseline, txt)
-        if (greetingName.isNotBlank()) {
+        if (hasGreeting) {
+            txt.typeface = Typeface.DEFAULT_BOLD
+            txt.color = if (greetingColor != Color.TRANSPARENT) greetingColor else t.accentBright
+            txt.textSize = greetingSize
+            c.drawText(ellipsizeSingleLine(greetingText, txt, availableWidth), textLeft, firstBaseline, txt)
+        }
+        if (hasName) {
             txt.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             txt.color = Color.WHITE
             txt.textSize = nameSize
-            c.drawText(ellipsizeSingleLine(greetingName, txt, availableWidth), textLeft, secondBaseline, txt)
+            c.drawText(ellipsizeSingleLine(greetingName, txt, availableWidth), textLeft, if (hasGreeting) secondBaseline else firstBaseline, txt)
         }
         txt.clearShadowLayer()
         c.restore()

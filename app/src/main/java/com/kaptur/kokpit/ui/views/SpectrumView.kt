@@ -213,6 +213,7 @@ class SpectrumView @JvmOverloads constructor(
             STYLE_PERSPECTIVE_3D -> drawPerspective3dTunnel(canvas)
             STYLE_HEXAGON_NIGHT -> drawHexagonNight(canvas)
             STYLE_WINAMP_BARS -> drawWinampBars(canvas)
+            STYLE_SINGLE_WAVE -> drawSingleWave(canvas)
             STYLE_WAVE -> drawWave(canvas)
             STYLE_MIRROR -> drawMirrorBars(canvas)
             STYLE_CIRCULAR_EQ -> drawCircularEq(canvas)
@@ -383,6 +384,36 @@ class SpectrumView @JvmOverloads constructor(
         wavePaint.shader = null
     }
 
+    private fun drawSingleWave(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val cy = h / 2f
+        val ampMax = h * (0.38f + bassEnergy * 0.14f)
+        val path = Path()
+        val steps = waveSamples.size - 1
+        for (i in 0..steps) {
+            val norm = i.toFloat() / steps
+            val x = norm * w
+            val sample = if (hasLiveAudio) {
+                waveSamples[i]
+            } else {
+                val envelope = (0.35f + 0.65f * sin(norm * Math.PI).toFloat())
+                sin(norm * Math.PI * 4.2 + phase).toFloat() * envelope * 0.72f
+            }
+            val y = cy + sample * ampMax
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        wavePaint.shader = LinearGradient(0f, cy, w, cy, primaryColor, secondaryColor, Shader.TileMode.CLAMP)
+        wavePaint.alpha = 72
+        wavePaint.strokeWidth = (h * 0.19f).coerceAtLeast(8f)
+        canvas.drawPath(path, wavePaint)
+        wavePaint.alpha = 245
+        wavePaint.strokeWidth = (h * 0.065f).coerceIn(3f, 5.5f)
+        canvas.drawPath(path, wavePaint)
+        wavePaint.shader = null
+    }
+
     private fun drawMirrorBars(canvas: Canvas) {
         val w = width.toFloat(); val h = height.toFloat(); val cy = h / 2f; val padX = w * 0.05f
         val count = 28; val gap = 4.5f
@@ -540,13 +571,15 @@ class SpectrumView @JvmOverloads constructor(
         const val STYLE_GALAXY = 11
         const val STYLE_PERSPECTIVE_3D = 12
         const val STYLE_HEXAGON_NIGHT = 13
-        const val STYLE_COUNT = 14
+        const val STYLE_SINGLE_WAVE = 14
+        const val STYLE_COUNT = 15
 
         val ALL_NAMES: List<String> = (0 until STYLE_COUNT).map { styleName(it) }
 
         fun styleName(style: Int): String = when (style) {
             STYLE_PERSPECTIVE_3D -> "3D Perspektif Tünel"
             STYLE_HEXAGON_NIGHT -> "Altıgen Gece Bar"
+            STYLE_SINGLE_WAVE -> "Tek Ses Dalgası"
             STYLE_WINAMP_BARS -> "Winamp Klasik Bar"
             STYLE_WAVE -> "Winamp Dalga"
             STYLE_MIRROR -> "Ayna Spektrum"
