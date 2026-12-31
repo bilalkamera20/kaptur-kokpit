@@ -306,17 +306,31 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
     private fun drawGreeting(c: Canvas, w: Float, h: Float, t: ThemePalette) {
         val left = w * 0.045f
         val top = h * (if (homeBitmap != null) 0.245f else 0.045f)
-        val greetingSize = (h * 0.038f).coerceIn(9f, 16f) * greetingSizeScale
-        val nameSize = (h * 0.038f).coerceIn(9f, 15f) * greetingSizeScale
-        val firstBaseline = top + max(h * 0.044f, greetingSize * 1.05f)
-        val secondBaseline = top + max(h * 0.096f, (firstBaseline - top) + nameSize * 1.15f)
-        val boxBottom = max(top + h * 0.12f, if (greetingName.isNotBlank()) secondBaseline + nameSize * 0.35f else firstBaseline + greetingSize * 0.3f)
-        val box = RectF(left, top, w * 0.47f, boxBottom)
+        val minTextPx = UiFactory.dp(context, 13f).toFloat()
+        val maxTextPx = UiFactory.dp(context, 26f).toFloat()
+        val greetingSize = (h * 0.04f).coerceIn(minTextPx, maxTextPx) * greetingSizeScale
+        val nameSize = (h * 0.038f).coerceIn(minTextPx, maxTextPx) * greetingSizeScale
+        txt.typeface = Typeface.DEFAULT_BOLD
+        txt.textSize = greetingSize
+        val greetingMetrics = txt.fontMetrics
+        val nameMetrics = if (greetingName.isNotBlank()) {
+            txt.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+            txt.textSize = nameSize
+            txt.fontMetrics
+        } else null
+        val pad = UiFactory.dp(context, 6f).toFloat()
+        val firstBaseline = top + pad - greetingMetrics.ascent
+        val secondBaseline = if (nameMetrics != null) {
+            firstBaseline + greetingMetrics.descent + UiFactory.dp(context, 2f) - nameMetrics.ascent
+        } else firstBaseline
+        val boxBottom = if (nameMetrics != null) secondBaseline + nameMetrics.descent + pad
+            else firstBaseline + greetingMetrics.descent + pad
+        val box = RectF(left, top, w * 0.58f, boxBottom)
         val radius = UiFactory.dp(context, 8f).toFloat()
         p.color = Color.parseColor("#22030A12")
         c.drawRoundRect(box, radius, radius, p)
-        val textLeft = box.left + UiFactory.dp(context, 7f)
-        val textRight = box.right - UiFactory.dp(context, 7f)
+        val textLeft = box.left + pad
+        val textRight = box.right - pad
         val availableWidth = (textRight - textLeft).coerceAtLeast(0f)
         c.save()
         c.clipRect(textLeft, box.top, textRight, box.bottom)

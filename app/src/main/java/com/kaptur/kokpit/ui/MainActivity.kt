@@ -1555,6 +1555,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (currentScreen == AppScreen.TV) tvView = null
         rebuildShortcutRail()
         updateSidebarHighlights()
         if (currentScreen == AppScreen.DASHBOARD) rebuildLayoutSplit() else navigateTo(currentScreen)

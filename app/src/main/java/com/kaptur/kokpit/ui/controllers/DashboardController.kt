@@ -7,6 +7,7 @@ import android.graphics.Typeface
 import android.text.TextUtils
 import android.view.DragEvent
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -415,8 +416,8 @@ class DashboardController(
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.END
-            ).apply { setMargins(0, UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), 0) }
+                Gravity.TOP or Gravity.START
+            ).apply { setMargins(UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), 0, 0) }
             setOnClickListener {
                 if (activeHeroTab == "vector") {
                     val svc = getPlaybackService()
@@ -448,6 +449,7 @@ class DashboardController(
 
     fun refreshGreetingSettings() {
         vectorMediaStage?.apply {
+            if (homeImageUri != prefs.homeHeroImageUri) homeImageUri = prefs.homeHeroImageUri
             greetingName = prefs.userName
             greetingText = prefs.homeGreetingText
             greetingColor = prefs.homeGreetingColor.takeIf { it != Int.MIN_VALUE } ?: Color.TRANSPARENT
@@ -537,45 +539,81 @@ class DashboardController(
     }
 
     private fun buildHomeInlineStage(content: View, mode: String, title: String, isWeb: Boolean): View {
-        val column = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
+        var onStageTouched: (() -> Unit)? = null
+        val stage = object : FrameLayout(context) {
+            override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+                if (event.actionMasked == MotionEvent.ACTION_UP) onStageTouched?.invoke()
+                return super.dispatchTouchEvent(event)
+            }
+        }.apply {
             layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
             setBackgroundColor(Color.BLACK)
         }
         (content.parent as? ViewGroup)?.removeView(content)
-        column.addView(content, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-        column.addView(
-            buildHomeMediaInfoPanel(mode, title, isWeb),
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, UiFactory.dp(context, 44f))
+        stage.addView(content, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        val overlay = buildHomeMediaInfoPanel(mode, title, isWeb)
+        stage.addView(
+            overlay,
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, UiFactory.dp(context, 48f), Gravity.BOTTOM)
         )
-        return column
+        val hideOverlay = Runnable {
+            overlay.animate().cancel()
+            overlay.animate().alpha(0f).setDuration(220L).withEndAction { overlay.visibility = View.GONE }.start()
+        }
+        fun revealOverlay() {
+            overlay.removeCallbacks(hideOverlay)
+            overlay.animate().cancel()
+            overlay.visibility = View.VISIBLE
+            overlay.alpha = 1f
+            overlay.postDelayed(hideOverlay, 4000L)
+        }
+        onStageTouched = { revealOverlay() }
+        stage.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) {
+                revealOverlay()
+            }
+            override fun onViewDetachedFromWindow(view: View) {
+                overlay.removeCallbacks(hideOverlay)
+                overlay.animate().cancel()
+            }
+        })
+        return stage
     }
 
     private fun buildHomeMediaInfoPanel(mode: String, title: String, isWeb: Boolean): View {
-        val panel = LinearLayout(context).apply {
+        val panel = FrameLayout(context)
+        val spectrum = SpectrumView(context).apply {
+            visualizerStyle = prefs.spectrumStyle
+            primaryColor = currentTheme.accentBright
+            secondaryColor = currentTheme.accent
+            if (!isWeb) getPlaybackService()?.let { attachAudioSession(it.exoPlayer.audioSessionId) }
+            isAnimating = isWeb || getPlaybackService()?.exoPlayer?.isPlaying == true
+            alpha = 0.28f
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.BOTTOM)
+            contentDescription = "Canlı ses spektrumu"
+        }
+        heroSpectrumView = spectrum
+        panel.addView(spectrum)
+        val controls = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(UiFactory.dp(context, 5f), UiFactory.dp(context, 3f), UiFactory.dp(context, 5f), UiFactory.dp(context, 3f))
-            setBackgroundColor(Color.parseColor("#E6070B12"))
+            setPadding(UiFactory.dp(context, 7f), UiFactory.dp(context, 3f), UiFactory.dp(context, 7f), UiFactory.dp(context, 3f))
+            setBackgroundColor(Color.parseColor("#66070B12"))
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER)
         }
         val label = TextView(context).apply {
             text = title
-            textSize = 9.5f
+            textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(currentTheme.accentBright)
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.27f)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
             setPadding(UiFactory.dp(context, 3f), 0, UiFactory.dp(context, 3f), 0)
         }
         homeInlineTitle = label
-        panel.addView(label)
-        val controls = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT)
-        }
+        controls.addView(label)
         fun addControl(label: String, action: String) {
             val description = when (action) {
                 "prev" -> "Önceki"
@@ -590,12 +628,12 @@ class DashboardController(
                     "next" -> getPlaybackService()?.skipNext()
                 }
             }.apply {
-                textSize = 10f
+                textSize = 11f
                 contentDescription = description
-                setPadding(UiFactory.dp(context, 4f), 0, UiFactory.dp(context, 4f), 0)
-                layoutParams = LinearLayout.LayoutParams(UiFactory.dp(context, 30f), UiFactory.dp(context, 32f)).apply {
-                    marginStart = UiFactory.dp(context, 2f)
-                    marginEnd = UiFactory.dp(context, 2f)
+                setPadding(UiFactory.dp(context, 3f), 0, UiFactory.dp(context, 3f), 0)
+                layoutParams = LinearLayout.LayoutParams(UiFactory.dp(context, 40f), UiFactory.dp(context, 40f)).apply {
+                    marginStart = UiFactory.dp(context, 3f)
+                    marginEnd = UiFactory.dp(context, 3f)
                 }
             })
         }
@@ -603,19 +641,6 @@ class DashboardController(
         addControl("⏯", "toggle")
         addControl("⏭", "next")
         panel.addView(controls)
-        val spectrum = SpectrumView(context).apply {
-            visualizerStyle = prefs.spectrumStyle
-            primaryColor = currentTheme.accentBright
-            secondaryColor = currentTheme.accent
-            if (!isWeb) getPlaybackService()?.let { attachAudioSession(it.exoPlayer.audioSessionId) }
-            isAnimating = isWeb || getPlaybackService()?.exoPlayer?.isPlaying == true
-            layoutParams = LinearLayout.LayoutParams(0, UiFactory.dp(context, 30f), 1f).apply {
-                marginStart = UiFactory.dp(context, 6f)
-            }
-            contentDescription = "Canlı ses spektrumu"
-        }
-        heroSpectrumView = spectrum
-        panel.addView(spectrum)
         return panel
     }
 

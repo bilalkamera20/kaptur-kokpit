@@ -57,6 +57,7 @@ class TvController(
     fun createView(theme: ThemePalette, startGroup: String = "TR Ulusal"): View {
         currentTheme = theme
         activeGroup = startGroup
+        isFullscreen = false
         isLandscape = context.resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -75,7 +76,7 @@ class TvController(
         // Player and channel controls sit side-by-side in landscape, stacked in portrait.
         val pWrap = FrameLayout(context).apply {
             layoutParams = if (isLandscape) {
-                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.66f)
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.70f)
             } else {
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.50f)
             }
@@ -127,7 +128,7 @@ class TvController(
         val controlsPane = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = if (isLandscape) {
-                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.34f)
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.30f)
             } else {
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.50f)
             }
@@ -210,7 +211,7 @@ class TvController(
         (playerWrap?.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
             lp.width = if (isLandscape) 0 else LinearLayout.LayoutParams.MATCH_PARENT
             lp.height = if (isLandscape) LinearLayout.LayoutParams.MATCH_PARENT else 0
-            lp.weight = if (isFullscreen) 1f else if (isLandscape) 0.66f else 0.50f
+            lp.weight = if (isFullscreen) 1f else if (isLandscape) 0.70f else 0.50f
         }
         playerWrap?.requestLayout()
     }

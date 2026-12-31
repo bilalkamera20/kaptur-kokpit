@@ -96,7 +96,12 @@ class KapturProjectionCarActivity : CarActivity() {
     private var cockpitHomeView: View? = null
 
     private val themePreferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == "theme_id") refreshThemeFromPreferences()
+        when (key) {
+            "theme_id" -> refreshThemeFromPreferences()
+            "home_hero_image_uri", "home_greeting_text", "home_greeting_color", "home_greeting_size_scale", "user_name" -> {
+                if (::dashboardCtrl.isInitialized) handler.post { dashboardCtrl.refreshGreetingSettings() }
+            }
+        }
     }
 
     private val clockTicker = object : Runnable {
@@ -113,7 +118,6 @@ class KapturProjectionCarActivity : CarActivity() {
         try {
             setIgnoreConfigChanges(0xFFFFFFFF.toInt())
             carUiController?.statusBarController?.hideAppHeader()
-            carUiController?.menuController?.hideMenuButton()
         } catch (_: Throwable) {}
 
         prefs.appExplicitlyClosed = false
@@ -454,7 +458,7 @@ class KapturProjectionCarActivity : CarActivity() {
 
     private fun setMapImmersiveChrome(immersive: Boolean) {
         topHeader?.visibility = if (immersive) View.GONE else View.VISIBLE
-        shortcutRail?.visibility = if (immersive) View.GONE else View.VISIBLE
+        shortcutRail?.visibility = View.VISIBLE
         val row = contentRow ?: return
         if (immersive) {
             row.setPadding(0, 0, 0, 0)
@@ -476,14 +480,7 @@ class KapturProjectionCarActivity : CarActivity() {
     }
 
     private fun closeProjectionApp() {
-        AppExitHelper.exitCompletely(this)
-        try {
-            super.onBackPressed()
-        } catch (_: Exception) {
-        }
-        handler.postDelayed({
-            android.os.Process.killProcess(android.os.Process.myPid())
-        }, 250L)
+        AppExitHelper.exitCompletely(this, this)
     }
 
     private fun renderDashboard() {
@@ -549,6 +546,7 @@ class KapturProjectionCarActivity : CarActivity() {
         super.onConfigurationChanged(configuration)
         val screenToRestore = currentScreen
         cockpitHomeView = null
+        tvView = null
         buildCarUi()
         if (screenToRestore != AppScreen.DASHBOARD) navigateTo(screenToRestore)
     }
