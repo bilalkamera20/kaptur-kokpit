@@ -315,6 +315,10 @@ class PrefsManager(context: Context) {
         get() = prefs.getInt("spectrum_style", 0)
         set(value) = prefs.edit().putInt("spectrum_style", value).apply()
 
+    var mediaSpectrumStyle: Int
+        get() = prefs.getInt("media_spectrum_style", spectrumStyle)
+        set(value) = prefs.edit().putInt("media_spectrum_style", value).apply()
+
     var useExternalVoiceAssistant: Boolean
         get() = prefs.getBoolean("use_external_voice_assistant", false)
         set(value) = prefs.edit().putBoolean("use_external_voice_assistant", value).apply()

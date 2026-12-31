@@ -399,18 +399,19 @@ class DashboardController(
         frame.addView(vStage)
 
         val photoSpectrum = SpectrumView(context).apply {
-            visualizerStyle = prefs.spectrumStyle
+            visualizerStyle = prefs.mediaSpectrumStyle
             primaryColor = theme.accentBright
             secondaryColor = theme.accent
             layoutParams = FrameLayout.LayoutParams(
-                UiFactory.dp(context, 200f),
-                UiFactory.dp(context, 58f),
+                UiFactory.dp(context, 250f),
+                UiFactory.dp(context, 78f),
                 Gravity.TOP or Gravity.END
             ).apply {
                 setMargins(0, UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), 0)
             }
             alpha = 0.68f
             contentDescription = "Canlı ses spektrumu"
+            setHomeMediaSpectrumClick(this)
         }
         homeImageSpectrumView = photoSpectrum
         bindHomeSpectrumSource(photoSpectrum, activeHeroTab, getPlaybackService())
@@ -506,6 +507,25 @@ class DashboardController(
         view.isAnimating = true
     }
 
+    private fun setHomeMediaSpectrumClick(view: SpectrumView) {
+        fun updateDescription(target: SpectrumView) {
+            target.contentDescription = "Medya ses spektrumu: ${SpectrumView.styleName(target.visualizerStyle)}. Dokunarak değiştir."
+        }
+        view.isClickable = true
+        view.isFocusable = true
+        updateDescription(view)
+        view.setOnClickListener {
+            val nextName = view.cycleStyle()
+            prefs.mediaSpectrumStyle = view.visualizerStyle
+            listOfNotNull(homeImageSpectrumView, heroSpectrumView).distinct().forEach { target ->
+                target.visualizerStyle = prefs.mediaSpectrumStyle
+                updateDescription(target)
+            }
+            updateDescription(view)
+            Toast.makeText(context, "Medya spektrumu: $nextName", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun renderInlineMode(mode: String) {
         val vStage = vectorMediaStage ?: return
         val liveBox = inlineLiveContainer ?: return
@@ -558,15 +578,12 @@ class DashboardController(
                     )
                 }
                 val spec = SpectrumView(context).apply {
-                    visualizerStyle = prefs.spectrumStyle
+                    visualizerStyle = prefs.mediaSpectrumStyle
                     primaryColor = currentTheme.accentBright
                     secondaryColor = currentTheme.accent
                     bindHomeSpectrumSource(this, mode, svc)
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
-                    setOnClickListener {
-                        cycleStyle()
-                        prefs.spectrumStyle = visualizerStyle
-                    }
+                    setHomeMediaSpectrumClick(this)
                 }
                 heroSpectrumView = spec
                 heroSpectrumMode = mode
@@ -707,15 +724,16 @@ class DashboardController(
     ): View {
         val panel = FrameLayout(context)
         val spectrum = SpectrumView(context).apply {
-            visualizerStyle = prefs.spectrumStyle
+            visualizerStyle = prefs.mediaSpectrumStyle
             primaryColor = currentTheme.accentBright
             secondaryColor = currentTheme.accent
             bindHomeSpectrumSource(this, mode, getPlaybackService())
             alpha = 0.68f
-            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 200f), UiFactory.dp(context, 58f), Gravity.TOP or Gravity.END).apply {
+            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 250f), UiFactory.dp(context, 78f), Gravity.TOP or Gravity.END).apply {
                 setMargins(0, UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), 0)
             }
             contentDescription = "Canlı ses spektrumu"
+            setHomeMediaSpectrumClick(this)
         }
         heroSpectrumView = spectrum
         heroSpectrumMode = mode
@@ -730,8 +748,8 @@ class DashboardController(
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, UiFactory.dp(context, 2f), UiFactory.dp(context, 6f), UiFactory.dp(context, 2f))
             setShadowLayer(UiFactory.dp(context, 3f).toFloat(), 0f, UiFactory.dp(context, 1f).toFloat(), Color.BLACK)
-            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 220f), UiFactory.dp(context, 36f), Gravity.TOP or Gravity.END).apply {
-                setMargins(0, UiFactory.dp(context, 64f), UiFactory.dp(context, 6f), 0)
+            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 250f), UiFactory.dp(context, 36f), Gravity.TOP or Gravity.END).apply {
+                setMargins(0, UiFactory.dp(context, 84f), UiFactory.dp(context, 6f), 0)
             }
         }
         homeInlineTitle = titleLabel
@@ -1255,7 +1273,7 @@ class DashboardController(
             vStage.radioFreq = ""
         }
         homeImageSpectrumView?.apply {
-            visualizerStyle = prefs.spectrumStyle
+            visualizerStyle = prefs.mediaSpectrumStyle
             primaryColor = currentTheme.accentBright
             secondaryColor = currentTheme.accent
         }
@@ -1410,7 +1428,7 @@ class DashboardController(
                 }
                 val topRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
                 val lbl = TextView(context).apply {
-                    text = if (svc != null && svc.currentIsRadio && svc.currentUrl.isNotBlank()) "${svc.currentTitle} • ${SpectrumView.styleName(prefs.spectrumStyle)}" else SpectrumView.styleName(prefs.spectrumStyle)
+                    text = if (svc != null && svc.currentIsRadio && svc.currentUrl.isNotBlank()) "${svc.currentTitle} • ${SpectrumView.styleName(prefs.mediaSpectrumStyle)}" else SpectrumView.styleName(prefs.mediaSpectrumStyle)
                     textSize = 10.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(currentTheme.accentSecondary); maxLines = 1
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 }
@@ -1422,17 +1440,12 @@ class DashboardController(
                 wrap.addView(topRow)
 
                 val spec = SpectrumView(context).apply {
-                    visualizerStyle = prefs.spectrumStyle
+                    visualizerStyle = prefs.mediaSpectrumStyle
                     primaryColor = currentTheme.accentBright
                     secondaryColor = currentTheme.accent
                     bindHomeSpectrumSource(this, activeHeroTab, svc)
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
-                    setOnClickListener {
-                        val nextName = cycleStyle()
-                        prefs.spectrumStyle = visualizerStyle
-                        homeImageSpectrumView?.visualizerStyle = visualizerStyle
-                        heroMediaLabel?.text = "$nextName (Dokun Değiştir)"
-                    }
+                    setHomeMediaSpectrumClick(this)
                 }
                 heroSpectrumView = spec
                 heroSpectrumMode = activeHeroTab
