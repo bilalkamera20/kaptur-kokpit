@@ -19,7 +19,6 @@ import com.kaptur.kokpit.KapturApp
 import com.kaptur.kokpit.data.ChannelItem
 import com.kaptur.kokpit.data.ThemePalette
 import com.kaptur.kokpit.service.PlaybackService
-import com.kaptur.kokpit.ui.views.SpeedometerView
 import com.kaptur.kokpit.ui.views.SpectrumView
 import com.kaptur.kokpit.ui.views.UiFactory
 import kotlinx.coroutines.CoroutineScope
@@ -47,7 +46,6 @@ class RadioController(
     private var adapter: StationAdapter? = null
     private var spectrumView: SpectrumView? = null
     private var spectrumTitle: TextView? = null
-    private var speedView: SpeedometerView? = null
     private var stationLabel: TextView? = null
     private var currentTheme: ThemePalette = com.kaptur.kokpit.data.Themes.byId(prefs.themeId)
 
@@ -106,7 +104,7 @@ class RadioController(
         // Left: Search + Station List
         val left = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.34f)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.45f)
             background = UiFactory.beveledPanelBg(context, theme, 14f, 1.4f)
             setPadding(UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), UiFactory.dp(context, 6f))
         }
@@ -145,7 +143,7 @@ class RadioController(
         val center = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.42f).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.55f).apply {
                 marginStart = UiFactory.dp(context, 8f)
                 marginEnd = UiFactory.dp(context, 8f)
             }
@@ -206,28 +204,8 @@ class RadioController(
         center.addView(specBtns)
         body.addView(center)
 
-        // Right: Live Speedometer Gauge
-        val right = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.24f)
-            background = UiFactory.beveledPanelBg(context, theme, 16f, 1.4f)
-            setPadding(UiFactory.dp(context, 4f), UiFactory.dp(context, 4f), UiFactory.dp(context, 4f), UiFactory.dp(context, 4f))
-        }
-        val sv = SpeedometerView(context).apply {
-            style = SpeedometerView.STYLE_ARC
-            accentColor = theme.accent
-            accentBrightColor = theme.accentBright
-            secondaryColor = theme.accentSecondary
-            trackColor = theme.gaugeTrack
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT)
-        }
-        speedView = sv
-        right.addView(sv)
-        body.addView(right)
-
         if (isPortrait) {
-            // Phone layout: spectrum first, full-width station list, compact speed dial last.
+            // Phone layout: spectrum first, followed by the full-width station list.
             body.removeAllViews()
             center.layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.29f
@@ -235,17 +213,8 @@ class RadioController(
             left.layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.71f
             ).apply { bottomMargin = UiFactory.dp(context, 5f) }
-            right.orientation = LinearLayout.HORIZONTAL
-            right.gravity = Gravity.CENTER
-            right.layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, UiFactory.dp(context, 96f)
-            )
-            sv.layoutParams = LinearLayout.LayoutParams(
-                UiFactory.dp(context, 90f), UiFactory.dp(context, 90f)
-            )
             body.addView(center)
             body.addView(left)
-            body.addView(right)
         }
 
         root.addView(body)
@@ -296,8 +265,7 @@ class RadioController(
     }
 
     fun updateSpeed(speedKmh: Float, compass: String) {
-        speedView?.speedKmh = speedKmh
-        speedView?.compass = compass
+        // Kept as a no-op until existing callers are removed.
     }
 
     private fun space(dpVal: Float) = View(context).apply {

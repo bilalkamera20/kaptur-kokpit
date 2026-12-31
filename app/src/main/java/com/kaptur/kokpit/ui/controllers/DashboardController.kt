@@ -484,25 +484,18 @@ class DashboardController(
 
         when (mode) {
             "tv", "media" -> {
-                val row = LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
-                }
                 val pv = PlayerView(context).apply {
                     useController = false
                     keepScreenOn = true
                     player = if (svc?.currentIsVideo == true) svc.exoPlayer else null
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.66f)
                 }
                 heroPlayerView = pv
-                row.addView(pv)
                 val title = when {
                     svc?.currentTitle?.isNotBlank() == true -> svc.currentTitle
                     mode == "media" -> "Son Medya"
                     else -> "Canlı Yayın"
                 }
-                row.addView(buildHomeMediaInfoPanel(mode, title, false))
-                liveBox.addView(row)
+                liveBox.addView(buildHomeInlineStage(pv, mode, title, false))
             }
             "radio" -> {
                 val wrap = LinearLayout(context).apply {
@@ -533,13 +526,7 @@ class DashboardController(
             "youtube", "ym" -> {
                 val web = getLiveWebView(mode == "ym")
                 (web.parent as? ViewGroup)?.removeView(web)
-                val row = LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
-                }
-                row.addView(web, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.66f))
-                row.addView(buildHomeMediaInfoPanel(mode, if (mode == "ym") "YouTube Müzik" else "YouTube", true))
-                liveBox.addView(row)
+                liveBox.addView(buildHomeInlineStage(web, mode, if (mode == "ym") "YouTube Müzik" else "YouTube", true))
             }
             else -> {
                 liveBox.visibility = View.GONE
@@ -549,40 +536,52 @@ class DashboardController(
         }
     }
 
+    private fun buildHomeInlineStage(content: View, mode: String, title: String, isWeb: Boolean): View {
+        val column = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+            setBackgroundColor(Color.BLACK)
+        }
+        (content.parent as? ViewGroup)?.removeView(content)
+        column.addView(content, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        column.addView(
+            buildHomeMediaInfoPanel(mode, title, isWeb),
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, UiFactory.dp(context, 44f))
+        )
+        return column
+    }
+
     private fun buildHomeMediaInfoPanel(mode: String, title: String, isWeb: Boolean): View {
         val panel = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(UiFactory.dp(context, 5f), UiFactory.dp(context, 4f), UiFactory.dp(context, 5f), UiFactory.dp(context, 4f))
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(UiFactory.dp(context, 5f), UiFactory.dp(context, 3f), UiFactory.dp(context, 5f), UiFactory.dp(context, 3f))
             setBackgroundColor(Color.parseColor("#E6070B12"))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.34f)
         }
         val label = TextView(context).apply {
             text = title
-            textSize = 11f
+            textSize = 9.5f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(currentTheme.accentBright)
-            gravity = Gravity.CENTER
-            maxLines = 2
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.27f)
+            setPadding(UiFactory.dp(context, 3f), 0, UiFactory.dp(context, 3f), 0)
         }
         homeInlineTitle = label
         panel.addView(label)
-        val spectrum = SpectrumView(context).apply {
-            visualizerStyle = prefs.spectrumStyle
-            primaryColor = currentTheme.accentBright
-            secondaryColor = currentTheme.accent
-            getPlaybackService()?.let { attachAudioSession(it.exoPlayer.audioSessionId) }
-            isAnimating = getPlaybackService()?.exoPlayer?.isPlaying == true
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
-        }
-        heroSpectrumView = spectrum
-        panel.addView(spectrum)
         val controls = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT)
         }
         fun addControl(label: String, action: String) {
+            val description = when (action) {
+                "prev" -> "Önceki"
+                "toggle" -> "Oynat veya duraklat"
+                else -> "Sonraki"
+            }
             controls.addView(UiFactory.pillButton(context, label, currentTheme, true) {
                 if (isWeb) controlWebMedia(mode == "ym", action)
                 else when (action) {
@@ -592,14 +591,31 @@ class DashboardController(
                 }
             }.apply {
                 textSize = 10f
-                setPadding(UiFactory.dp(context, 5f), UiFactory.dp(context, 4f), UiFactory.dp(context, 5f), UiFactory.dp(context, 4f))
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                contentDescription = description
+                setPadding(UiFactory.dp(context, 4f), 0, UiFactory.dp(context, 4f), 0)
+                layoutParams = LinearLayout.LayoutParams(UiFactory.dp(context, 30f), UiFactory.dp(context, 32f)).apply {
+                    marginStart = UiFactory.dp(context, 2f)
+                    marginEnd = UiFactory.dp(context, 2f)
+                }
             })
         }
         addControl("⏮", "prev")
         addControl("⏯", "toggle")
         addControl("⏭", "next")
         panel.addView(controls)
+        val spectrum = SpectrumView(context).apply {
+            visualizerStyle = prefs.spectrumStyle
+            primaryColor = currentTheme.accentBright
+            secondaryColor = currentTheme.accent
+            if (!isWeb) getPlaybackService()?.let { attachAudioSession(it.exoPlayer.audioSessionId) }
+            isAnimating = isWeb || getPlaybackService()?.exoPlayer?.isPlaying == true
+            layoutParams = LinearLayout.LayoutParams(0, UiFactory.dp(context, 30f), 1f).apply {
+                marginStart = UiFactory.dp(context, 6f)
+            }
+            contentDescription = "Canlı ses spektrumu"
+        }
+        heroSpectrumView = spectrum
+        panel.addView(spectrum)
         return panel
     }
 

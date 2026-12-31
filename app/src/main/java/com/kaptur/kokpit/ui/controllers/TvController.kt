@@ -1,6 +1,7 @@
 package com.kaptur.kokpit.ui.controllers
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.text.Editable
@@ -27,7 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
- * TV & IPTV screen with TOP wide live video stage and BOTTOM scrollable channel list.
+ * TV & IPTV screen with a responsive live video stage and scrollable channel list.
  * No speed/driving video block — video stays active while driving!
  */
 class TvController(
@@ -43,10 +44,9 @@ class TvController(
     private var activeGroup = "TR Ulusal"
     private var query = ""
     private var isFullscreen = false
+    private var isLandscape = false
 
-    private var listWrap: LinearLayout? = null
-    private var topToolbar: LinearLayout? = null
-    private var groupScroll: HorizontalScrollView? = null
+    private var listPane: LinearLayout? = null
     private var playerWrap: FrameLayout? = null
     private var playerView: PlayerView? = null
     private var nowPlayingLabel: TextView? = null
@@ -57,6 +57,7 @@ class TvController(
     fun createView(theme: ThemePalette, startGroup: String = "TR Ulusal"): View {
         currentTheme = theme
         activeGroup = startGroup
+        isLandscape = context.resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = ViewGroup.LayoutParams(
@@ -65,10 +66,19 @@ class TvController(
             )
             setPadding(UiFactory.dp(context, 6f), UiFactory.dp(context, 4f), UiFactory.dp(context, 6f), UiFactory.dp(context, 4f))
         }
+        val body = LinearLayout(context).apply {
+            orientation = if (isLandscape) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        root.addView(body)
 
-        // TOP: Wide Live Video Player (52% height, edge-to-edge width)
+        // Player and channel controls sit side-by-side in landscape, stacked in portrait.
         val pWrap = FrameLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.50f)
+            layoutParams = if (isLandscape) {
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.66f)
+            } else {
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.50f)
+            }
             background = UiFactory.beveledPanelBg(context, theme, 14f, 1.5f, fillOverride = Color.BLACK)
         }
         playerWrap = pWrap
@@ -113,7 +123,17 @@ class TvController(
         overlayTop.addView(nowPlayingLabel)
         overlayTop.addView(fsBtn)
         pWrap.addView(overlayTop)
-        root.addView(pWrap)
+
+        val controlsPane = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = if (isLandscape) {
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.34f)
+            } else {
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.50f)
+            }
+        }
+        listPane = controlsPane
+        if (isLandscape) body.addView(controlsPane)
 
         // MIDDLE: Search + Refresh + Category chips
         val toolbar = LinearLayout(context).apply {
@@ -121,7 +141,6 @@ class TvController(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, UiFactory.dp(context, 6f), 0, UiFactory.dp(context, 4f))
         }
-        topToolbar = toolbar
         toolbar.addView(UiFactory.pillButton(context, "← Geri", theme) { onBack() })
         toolbar.addView(space(5f))
         val search = EditText(context).apply {
@@ -147,25 +166,23 @@ class TvController(
         toolbar.addView(search)
         toolbar.addView(space(5f))
         toolbar.addView(UiFactory.pillButton(context, "↻ Yenile", theme) { loadChannels(force = true) })
-        root.addView(toolbar)
+        controlsPane.addView(toolbar)
 
         val gScroll = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             setPadding(0, 0, 0, UiFactory.dp(context, 4f))
         }
-        groupScroll = gScroll
         groupBar = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         gScroll.addView(groupBar)
-        root.addView(gScroll)
+        controlsPane.addView(gScroll)
 
-        // BOTTOM: Scrollable Channel List (50% height)
+        // Scrollable Channel List fills the remaining controls-pane space.
         val lWrap = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.50f)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
             background = UiFactory.beveledPanelBg(context, theme, 14f, 1.4f)
             setPadding(UiFactory.dp(context, 4f), UiFactory.dp(context, 4f), UiFactory.dp(context, 4f), UiFactory.dp(context, 4f))
         }
-        listWrap = lWrap
         val rv = RecyclerView(context).apply {
             layoutManager = LinearLayoutManager(context)
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT)
@@ -173,7 +190,14 @@ class TvController(
         adapter = ChannelAdapter()
         rv.adapter = adapter
         lWrap.addView(rv)
-        root.addView(lWrap)
+        controlsPane.addView(lWrap)
+
+        if (isLandscape) {
+            body.addView(pWrap)
+        } else {
+            body.addView(pWrap, 0)
+            body.addView(controlsPane)
+        }
 
         loadChannels(force = false)
         return root
@@ -182,10 +206,12 @@ class TvController(
     private fun toggleFullscreen() {
         isFullscreen = !isFullscreen
         val vis = if (isFullscreen) View.GONE else View.VISIBLE
-        topToolbar?.visibility = vis
-        groupScroll?.visibility = vis
-        listWrap?.visibility = vis
-        (playerWrap?.layoutParams as? LinearLayout.LayoutParams)?.weight = if (isFullscreen) 1f else 0.50f
+        listPane?.visibility = vis
+        (playerWrap?.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+            lp.width = if (isLandscape) 0 else LinearLayout.LayoutParams.MATCH_PARENT
+            lp.height = if (isLandscape) LinearLayout.LayoutParams.MATCH_PARENT else 0
+            lp.weight = if (isFullscreen) 1f else if (isLandscape) 0.66f else 0.50f
+        }
         playerWrap?.requestLayout()
     }
 
