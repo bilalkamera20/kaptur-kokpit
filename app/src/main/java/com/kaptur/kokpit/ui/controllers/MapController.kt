@@ -361,16 +361,16 @@ class MapController(
             setPadding(UiFactory.dp(context, 6f), UiFactory.dp(context, 4f), UiFactory.dp(context, 6f), UiFactory.dp(context, 4f))
             background = UiFactory.beveledPanelBg(context, theme, 14f, 0.8f, fillOverride = UiFactory.withAlpha(theme.bgTop, 132))
             layoutParams = FrameLayout.LayoutParams(
-                UiFactory.dp(context, screenWidthDp.coerceAtMost(168f).coerceAtLeast(124f)),
-                UiFactory.dp(context, 48f),
+                UiFactory.dp(context, (screenWidthDp * 0.48f).coerceIn(174f, 236f)),
+                UiFactory.dp(context, 70f),
                 Gravity.END or Gravity.TOP
             ).apply { setMargins(0, UiFactory.dp(context, 72f), UiFactory.dp(context, 8f), 0) }
         }
         val spectrum = SpectrumView(context).apply {
-            visualizerStyle = SpectrumView.STYLE_WINAMP_BARS
+            visualizerStyle = SpectrumView.STYLE_MIRROR
             primaryColor = theme.accentBright
             secondaryColor = theme.accentSecondary
-            alpha = 0.76f
+            alpha = 1f
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
         spectrumPanel.addView(spectrum)
@@ -378,8 +378,8 @@ class MapController(
         mapSpectrumPanel = spectrumPanel
         root.addView(spectrumPanel)
 
-        // Subdued analog speedometer at lower-right, clear of the map's bottom controls.
-        val dialSizeDp = (screenWidthDp * 0.32f).coerceIn(118f, 148f)
+        // Full-size theme-matched analog speedometer, anchored above the bottom map controls.
+        val dialSizeDp = (screenWidthDp * 0.44f).coerceIn(160f, 224f)
         val dial = com.kaptur.kokpit.ui.views.SpeedometerView(context).apply {
             style = com.kaptur.kokpit.ui.views.SpeedometerView.STYLE_ARC
             accentColor = theme.accent
@@ -388,7 +388,7 @@ class MapController(
             trackColor = theme.gaugeTrack
             speedKmh = locationHelper.speedKmh
             compass = locationHelper.compassText()
-            alpha = 0.42f
+            alpha = 1f
             val sz = UiFactory.dp(context, dialSizeDp)
             layoutParams = FrameLayout.LayoutParams(sz, sz, Gravity.END or Gravity.BOTTOM).apply {
                 setMargins(0, 0, UiFactory.dp(context, 8f), UiFactory.dp(context, 112f))

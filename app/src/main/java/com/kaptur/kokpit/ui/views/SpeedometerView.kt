@@ -165,7 +165,7 @@ class SpeedometerView @JvmOverloads constructor(
         fgArcPaint.shader = null
 
         // Ticks every 10 km/s, major every 40 km/s (0, 40, 80, 120, 160, 200, 240)
-        labelPaint.textSize = (size * 0.072f).coerceIn(8f, 18f)
+        labelPaint.textSize = (size * 0.072f).coerceIn(8f, 22f)
         for (v in 0..240 step 10) {
             val angleDeg = 135.0 + (v / 240.0) * 270.0
             val rad = Math.toRadians(angleDeg)
@@ -178,7 +178,7 @@ class SpeedometerView @JvmOverloads constructor(
                 isMid -> size * 0.036f
                 else -> size * 0.02f
             }
-            tickPaint.strokeWidth = if (isMajor) 2.5f else 1.4f
+            tickPaint.strokeWidth = if (isMajor) (size * 0.0065f).coerceAtLeast(2.5f) else (size * 0.0035f).coerceAtLeast(1.4f)
             tickPaint.color = when {
                 v <= speedKmh -> accentBrightColor
                 isRed -> Color.parseColor("#EF4444")
@@ -223,12 +223,12 @@ class SpeedometerView @JvmOverloads constructor(
         )
 
         // Digital readout center
-        speedTextPaint.textSize = (size * 0.25f).coerceIn(14f, 54f)
+        speedTextPaint.textSize = (size * 0.25f).coerceIn(14f, 72f)
         speedTextPaint.color = accentBrightColor
         canvas.drawText(speedKmh.toInt().toString(), cx, cy + size * 0.06f, speedTextPaint)
-        unitPaint.textSize = (size * 0.075f).coerceIn(7f, 16f)
+        unitPaint.textSize = (size * 0.075f).coerceIn(7f, 20f)
         unitPaint.color = Color.parseColor("#EDE0D2")
-        canvas.drawText("km/s", cx, cy + size * 0.16f, unitPaint)
+        canvas.drawText("km/h", cx, cy + size * 0.16f, unitPaint)
     }
 
     private fun drawChevron(canvas: Canvas) {
@@ -269,7 +269,7 @@ class SpeedometerView @JvmOverloads constructor(
         canvas.drawText(speedKmh.toInt().toString(), w * 0.65f, midY + h * 0.10f, speedTextPaint)
         unitPaint.textSize = h * 0.10f
         unitPaint.color = Color.parseColor("#E6D8C8")
-        canvas.drawText("km/s  •  $compass", w * 0.65f, midY + h * 0.24f, unitPaint)
+        canvas.drawText("km/h  •  $compass", w * 0.65f, midY + h * 0.24f, unitPaint)
 
         labelPaint.textSize = h * 0.08f
         labelPaint.textAlign = Paint.Align.RIGHT
@@ -298,7 +298,7 @@ class SpeedometerView @JvmOverloads constructor(
         val barTop = h * 0.16f
         val barBot = h * 0.62f
 
-        // Numeric speed readout in bright secondary/cyan accent (matching mockup "0 / km/s")
+        // Numeric speed readout in bright secondary/cyan accent.
         speedTextPaint.textSize = (h * 0.56f).coerceIn(13f, 34f)
         speedTextPaint.color = secondaryColor
         speedTextPaint.textAlign = Paint.Align.CENTER
@@ -306,7 +306,7 @@ class SpeedometerView @JvmOverloads constructor(
         unitPaint.textSize = (h * 0.24f).coerceIn(7f, 13f)
         unitPaint.color = secondaryColor
         unitPaint.textAlign = Paint.Align.CENTER
-        canvas.drawText("km/s", leftNumW * 0.48f, h * 0.86f, unitPaint)
+        canvas.drawText("km/h", leftNumW * 0.48f, h * 0.86f, unitPaint)
 
         // Subtle glowing copper/accent trough behind segmented bar
         val troughRect = RectF(barLeft - 3f, barTop - 3f, barRight + 3f, barBot + 3f)

@@ -406,7 +406,7 @@ class DashboardController(
                 UiFactory.dp(context, 52f),
                 Gravity.TOP or Gravity.END
             ).apply {
-                setMargins(0, UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), 0)
+                setMargins(0, UiFactory.dp(context, 48f), UiFactory.dp(context, 6f), 0)
             }
             alpha = 0.56f
             setFixedHomeMediaSpectrum(this)
@@ -414,6 +414,26 @@ class DashboardController(
         homeImageSpectrumView = photoSpectrum
         bindHomeSpectrumSource(photoSpectrum, activeHeroTab, getPlaybackService())
         frame.addView(photoSpectrum)
+        fun resizePhotoSpectrum() {
+            val contentWidth = frame.width - frame.paddingLeft - frame.paddingRight
+            val contentHeight = frame.height - frame.paddingTop - frame.paddingBottom
+            if (contentWidth <= 0 || contentHeight <= 0) return
+            val endMargin = (contentWidth * 0.03f).toInt()
+            val width = (contentWidth * 0.43f).toInt().coerceAtMost((contentWidth - endMargin).coerceAtLeast(1))
+            val height = (contentHeight * 0.13f).toInt()
+                .coerceIn(UiFactory.dp(context, 30f), UiFactory.dp(context, 52f))
+                .coerceAtMost(contentHeight)
+            val topMargin = (contentHeight * 0.25f).toInt().coerceAtMost((contentHeight - height).coerceAtLeast(0))
+            val params = photoSpectrum.layoutParams as? FrameLayout.LayoutParams ?: return
+            if (params.width != width || params.height != height || params.topMargin != topMargin || params.marginEnd != endMargin) {
+                params.width = width
+                params.height = height
+                params.topMargin = topMargin
+                params.marginEnd = endMargin
+                photoSpectrum.layoutParams = params
+            }
+        }
+        frame.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> resizePhotoSpectrum() }
 
         val liveBox = FrameLayout(context).apply {
             visibility = View.GONE
@@ -507,7 +527,7 @@ class DashboardController(
 
     private fun setFixedHomeMediaSpectrum(view: SpectrumView) {
         view.visualizerStyle = SpectrumView.STYLE_MEDIA_WATERMARK
-        view.contentDescription = "Sabit elips medya ses spektrumu"
+        view.contentDescription = "Sabit bakır dalga medya ses spektrumu"
         view.isClickable = false
         view.isFocusable = false
         view.setOnClickListener(null)
@@ -718,8 +738,8 @@ class DashboardController(
             secondaryColor = currentTheme.accent
             bindHomeSpectrumSource(this, mode, getPlaybackService())
             alpha = 0.56f
-            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 150f), UiFactory.dp(context, 52f), Gravity.TOP or Gravity.END).apply {
-                setMargins(0, UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), 0)
+            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 150f), UiFactory.dp(context, 42f), Gravity.TOP or Gravity.END).apply {
+                setMargins(0, UiFactory.dp(context, 46f), UiFactory.dp(context, 6f), 0)
             }
             setFixedHomeMediaSpectrum(this)
         }
@@ -736,8 +756,8 @@ class DashboardController(
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, UiFactory.dp(context, 2f), UiFactory.dp(context, 6f), UiFactory.dp(context, 2f))
             setShadowLayer(UiFactory.dp(context, 3f).toFloat(), 0f, UiFactory.dp(context, 1f).toFloat(), Color.BLACK)
-            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 150f), UiFactory.dp(context, 30f), Gravity.TOP or Gravity.END).apply {
-                setMargins(0, UiFactory.dp(context, 58f), UiFactory.dp(context, 6f), 0)
+            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 150f), UiFactory.dp(context, 28f), Gravity.TOP or Gravity.END).apply {
+                setMargins(0, UiFactory.dp(context, 12f), UiFactory.dp(context, 6f), 0)
             }
         }
         homeInlineTitle = titleLabel
@@ -843,6 +863,41 @@ class DashboardController(
             }
         }
         panel.addView(controlsDock)
+        fun resizeMediaOverlay() {
+            val contentWidth = panel.width - panel.paddingLeft - panel.paddingRight
+            val contentHeight = panel.height - panel.paddingTop - panel.paddingBottom
+            if (contentWidth <= 0 || contentHeight <= 0) return
+            val endMargin = (contentWidth * 0.03f).toInt()
+            val overlayWidth = (contentWidth * 0.43f).toInt()
+                .coerceAtMost((contentWidth - endMargin).coerceAtLeast(1))
+            val titleHeight = (contentHeight * 0.14f).toInt()
+                .coerceIn(UiFactory.dp(context, 18f), UiFactory.dp(context, 30f))
+                .coerceAtMost(contentHeight)
+            val titleTop = (contentHeight * 0.065f).toInt()
+                .coerceAtMost((contentHeight - titleHeight).coerceAtLeast(0))
+            val spectrumHeight = (contentHeight * 0.13f).toInt()
+                .coerceIn(UiFactory.dp(context, 28f), UiFactory.dp(context, 50f))
+                .coerceAtMost(contentHeight)
+            val spectrumTop = maxOf(titleTop + titleHeight + UiFactory.dp(context, 2f), (contentHeight * 0.23f).toInt())
+                .coerceAtMost((contentHeight - spectrumHeight).coerceAtLeast(0))
+            val titleParams = titleLabel.layoutParams as? FrameLayout.LayoutParams
+            if (titleParams != null && (titleParams.width != overlayWidth || titleParams.height != titleHeight || titleParams.topMargin != titleTop || titleParams.marginEnd != endMargin)) {
+                titleParams.width = overlayWidth
+                titleParams.height = titleHeight
+                titleParams.topMargin = titleTop
+                titleParams.marginEnd = endMargin
+                titleLabel.layoutParams = titleParams
+            }
+            val spectrumParams = spectrum.layoutParams as? FrameLayout.LayoutParams
+            if (spectrumParams != null && (spectrumParams.width != overlayWidth || spectrumParams.height != spectrumHeight || spectrumParams.topMargin != spectrumTop || spectrumParams.marginEnd != endMargin)) {
+                spectrumParams.width = overlayWidth
+                spectrumParams.height = spectrumHeight
+                spectrumParams.topMargin = spectrumTop
+                spectrumParams.marginEnd = endMargin
+                spectrum.layoutParams = spectrumParams
+            }
+        }
+        panel.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> resizeMediaOverlay() }
         spectrum.bringToFront()
         return panel
     }
@@ -1258,7 +1313,7 @@ class DashboardController(
             val title = currentPlayingTitle.ifBlank { svc?.currentTitle.orEmpty() }
             vStage.radioLabel = usableMediaTitle(title)
                 ?: if (activeHeroTab == "radio") "Radyo" else ""
-            vStage.radioFreq = ""
+            vStage.radioFreq = "89.5 MHz"
         }
         homeImageSpectrumView?.apply {
             setFixedHomeMediaSpectrum(this)

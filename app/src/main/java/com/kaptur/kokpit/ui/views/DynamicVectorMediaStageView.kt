@@ -271,12 +271,10 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
         }
 
         drawGreeting(canvas, w, h, t)
-
-        if (isPortraitCard) {
-            drawPortraitHud(canvas, w, h, t)
-        } else {
-            drawLandscapeHud(canvas, w, h, t)
-        }
+        drawRadioBadge(canvas, w, h)
+        val dialRadius = min(h * 0.225f, w * 0.18f).coerceAtLeast(UiFactory.dp(context, 18f).toFloat())
+        drawMiniSpeedDial(canvas, w * 0.77f, h * 0.64f, dialRadius, t)
+        drawMediaControls(canvas, w, h, t)
 
         canvas.restore()
     }
@@ -399,38 +397,38 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
         return ellipsis
     }
 
-    private fun drawLandscapeHud(c: Canvas, w: Float, h: Float, t: ThemePalette) {
-        txt.textAlign = Paint.Align.RIGHT
-        txt.typeface = Typeface.DEFAULT_BOLD
-        txt.color = Color.WHITE
-        txt.textSize = UiFactory.dp(context, 14f).toFloat()
-        txt.setShadowLayer(3f, 0f, 1f, Color.BLACK)
-        c.drawText(radioLabel.take(28), w - UiFactory.dp(context, 8f), UiFactory.dp(context, 72f).toFloat(), txt)
-        txt.clearShadowLayer()
+    private fun drawRadioBadge(c: Canvas, w: Float, h: Float) {
+        val iconRadius = (h * 0.045f).coerceIn(UiFactory.dp(context, 7f).toFloat(), UiFactory.dp(context, 13f).toFloat())
+        val iconCx = w * 0.605f
+        val textX = w * 0.66f
+        val labelY = h * 0.15f
+        val valueY = h * 0.225f
+        val value = radioLabel.trim().takeIf { it.isNotEmpty() && it != "Radyo" }
+            ?: radioFreq.ifBlank { "89.5 MHz" }
 
-        if (hudVisible) {
-            // Larger Prev | Pause/Play | Next controls, centered along the bottom edge.
-            val btnY = h * 0.905f
-            val btnGap = w * 0.09f
-            val btnR = (h * 0.075f).coerceIn(18f, 28f)
-            drawTransportControls(c, w * 0.5f, btnY, btnGap, btnR, t)
-        }
+        drawRadioAntennaMini(c, iconCx, labelY - iconRadius * 0.30f, iconRadius, UiFactory.withAlpha(Color.parseColor("#F0BD92"), 170))
+        txt.textAlign = Paint.Align.LEFT
+        txt.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        txt.color = UiFactory.withAlpha(Color.WHITE, 185)
+        txt.textSize = (h * 0.045f).coerceIn(UiFactory.dp(context, 10f).toFloat(), UiFactory.dp(context, 13f).toFloat())
+        txt.setShadowLayer(UiFactory.dp(context, 2f).toFloat(), 0f, 0f, Color.BLACK)
+        c.drawText("Radyo", textX, labelY, txt)
+
+        txt.typeface = Typeface.DEFAULT_BOLD
+        txt.color = UiFactory.withAlpha(Color.parseColor("#F6DE9C"), 205)
+        txt.textSize = (h * 0.068f).coerceIn(UiFactory.dp(context, 13f).toFloat(), UiFactory.dp(context, 21f).toFloat())
+        val availableWidth = (w * 0.965f - textX).coerceAtLeast(UiFactory.dp(context, 24f).toFloat())
+        c.drawText(ellipsizeSingleLine(value, txt, availableWidth), textX, valueY, txt)
+        txt.clearShadowLayer()
     }
 
-    private fun drawPortraitHud(c: Canvas, w: Float, h: Float, t: ThemePalette) {
-        txt.textAlign = Paint.Align.RIGHT
-        txt.typeface = Typeface.DEFAULT_BOLD
-        txt.color = Color.WHITE
-        txt.textSize = UiFactory.dp(context, 14f).toFloat()
-        txt.setShadowLayer(3f, 0f, 1f, Color.BLACK)
-        c.drawText(radioLabel.take(24), w - UiFactory.dp(context, 8f), UiFactory.dp(context, 72f).toFloat(), txt)
-        txt.clearShadowLayer()
-
-        if (hudVisible) {
-            // Larger transport controls centered at the bottom.
-            val btnR = (h * 0.07f).coerceIn(18f, 27f)
-            drawTransportControls(c, w * 0.5f, h * 0.92f, w * 0.12f, btnR, t)
-        }
+    private fun drawMediaControls(c: Canvas, w: Float, h: Float, t: ThemePalette) {
+        if (!hudVisible) return
+        val btnR = (h * 0.052f).coerceIn(UiFactory.dp(context, 12f).toFloat(), UiFactory.dp(context, 23f).toFloat())
+        val gap = min(w * 0.065f, UiFactory.dp(context, 31f).toFloat())
+        val centerX = w * 0.77f
+        val safeGap = min(gap, (w * 0.21f - btnR).coerceAtLeast(0f))
+        drawTransportControls(c, centerX, h * 0.91f, safeGap, btnR, t)
     }
 
     private fun drawFlowingWaves(c: Canvas, w: Float, h: Float, t: ThemePalette, isPortrait: Boolean) {
@@ -452,10 +450,11 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
     }
 
     private fun drawMiniSpeedDial(c: Canvas, cx: Float, cy: Float, r: Float, t: ThemePalette) {
+        val layer = c.saveLayerAlpha(cx - r, cy - r, cx + r, cy + r, 174)
         // Metallic dish fill
         p.shader = RadialGradient(
             cx, cy, r,
-            intArrayOf(UiFactory.blend(Color.parseColor("#180E08"), t.accent, 0.25f), Color.parseColor("#E6060302")),
+            intArrayOf(Color.parseColor("#1A180E08"), Color.parseColor("#22060302")),
             floatArrayOf(0f, 1f), Shader.TileMode.CLAMP
         )
         c.drawCircle(cx, cy, r, p)
@@ -484,7 +483,7 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
 
         txt.textAlign = Paint.Align.CENTER
         txt.typeface = Typeface.DEFAULT_BOLD
-        txt.textSize = (r * 0.145f).coerceIn(7f, 13f)
+        txt.textSize = (r * 0.145f).coerceIn(UiFactory.dp(context, 8f).toFloat(), UiFactory.dp(context, 14f).toFloat())
         for (v in 0..240 step 10) {
             val deg = 135.0 + (v / 240.0) * 270.0
             val rad = Math.toRadians(deg)
@@ -492,7 +491,7 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
             val isRed = v >= 200
             val r1 = r * 0.84f
             val r2 = r1 - (if (isMajor) r * 0.10f else r * 0.05f)
-            s.strokeWidth = if (isMajor) 2f else 1.1f
+            s.strokeWidth = if (isMajor) (r * 0.020f).coerceAtLeast(UiFactory.dp(context, 1f).toFloat()) else (r * 0.011f).coerceAtLeast(UiFactory.dp(context, 0.7f).toFloat())
             s.color = if (isRed) Color.parseColor("#EF4444") else if (isMajor) Color.WHITE else Color.parseColor("#88FFFFFF")
             c.drawLine(
                 cx + (r1 * cos(rad)).toFloat(), cy + (r1 * sin(rad)).toFloat(),
@@ -512,7 +511,7 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
         // Pointer tick
         val nRad = Math.toRadians(135.0 + frac * 270.0)
         s.color = t.accentBright
-        s.strokeWidth = 2.5f
+        s.strokeWidth = (r * 0.025f).coerceAtLeast(UiFactory.dp(context, 1.4f).toFloat())
         c.drawLine(
             cx + (r * 0.56f * cos(nRad)).toFloat(), cy + (r * 0.56f * sin(nRad)).toFloat(),
             cx + (r * 0.84f * cos(nRad)).toFloat(), cy + (r * 0.84f * sin(nRad)).toFloat(), s
@@ -520,11 +519,12 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
 
         // Center speed text
         txt.color = t.accentBright
-        txt.textSize = (r * 0.44f).coerceIn(13f, 34f)
+        txt.textSize = (r * 0.44f).coerceIn(UiFactory.dp(context, 13f).toFloat(), UiFactory.dp(context, 30f).toFloat())
         c.drawText(speedKmh.toInt().toString(), cx, cy + r * 0.08f, txt)
         txt.color = Color.parseColor("#EDE0D2")
-        txt.textSize = (r * 0.15f).coerceIn(7f, 12f)
+        txt.textSize = (r * 0.15f).coerceIn(UiFactory.dp(context, 7f).toFloat(), UiFactory.dp(context, 12f).toFloat())
         c.drawText("km/h", cx, cy + r * 0.28f, txt)
+        c.restoreToCount(layer)
     }
 
     private fun drawTransportControls(c: Canvas, cx: Float, cy: Float, gap: Float, r: Float, t: ThemePalette) {
@@ -533,7 +533,7 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
         playRect.set(cx - hit, cy - hit, cx + hit, cy + hit)
         nextRect.set(cx + gap - hit, cy - hit, cx + gap + hit, cy + hit)
 
-        p.color = t.accentBright
+        p.color = UiFactory.withAlpha(t.accentBright, 215)
         // Prev |<
         val px = cx - gap
         c.drawRect(px - r * 0.46f, cy - r * 0.42f, px - r * 0.30f, cy + r * 0.42f, p)
