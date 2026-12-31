@@ -341,12 +341,12 @@ class DashboardController(
         grid.removeAllViews()
         miniSpeedView = null
         // 1 crisp stacked column inside the narrow LEFT panel so ALL 6 prayer times & cards fit cleanly!
-        grid.columnCount = 1
+        grid.columnCount = if (currentTheme.id == "electric_blue") 3 else 1
 
         val heroIds = setOf("tv", "radio", "media", "youtube", "ym", "map")
         val cards = prefs.dashboardCards.toMutableList()
         val visibleCards = if (editMode) cards else cards.filter { it.enabled && it.id !in heroIds }
-        val baseH = UiFactory.dp(context, (86f * prefs.cardScale).coerceIn(70f, 120f))
+        val baseH = UiFactory.dp(context, if (currentTheme.id == "electric_blue") 68f else (86f * prefs.cardScale).coerceIn(70f, 120f))
         val margin = UiFactory.dp(context, 3f)
 
         visibleCards.forEach { card ->
