@@ -172,7 +172,15 @@ class KapturProjectionCarActivity : CarActivity() {
             controlWebMedia = { isMusic, action ->
                 if (isMusic) ymCtrl.controlPlayback(action) else ytCtrl.controlPlayback(action)
             },
-            getMapPreviewView = { theme -> mapCtrl.createHomePreviewView(theme) }
+            getMapPreviewView = { theme -> mapCtrl.createHomePreviewView(theme) },
+            onOpenFullscreenScreen = { screen ->
+                navigateTo(screen)
+                when (screen) {
+                    AppScreen.TV, AppScreen.IPTV -> tvCtrl.enterFullscreen()
+                    AppScreen.MEDIA -> mediaCtrl.enterFullscreen()
+                    else -> Unit
+                }
+            }
         )
         mapCtrl = MapController(
             this, locationHelper, scope,

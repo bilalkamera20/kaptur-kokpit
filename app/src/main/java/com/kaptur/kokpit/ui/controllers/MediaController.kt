@@ -10,6 +10,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.media3.ui.PlayerView
@@ -36,12 +37,21 @@ class MediaController(
     private var showVideoOnly = false
     private var adapter: MediaAdapter? = null
     private var playerView: PlayerView? = null
+    private var playerWrap: FrameLayout? = null
+    private var listPane: View? = null
+    private var isPortrait = false
+    private var isFullscreen = false
+    private var fitToView = true
+    private var fullscreenButton: ImageButton? = null
     private var statusLabel: TextView? = null
     private var currentTheme: ThemePalette = com.kaptur.kokpit.data.Themes.ALL.first()
 
     fun createView(theme: ThemePalette): View {
         currentTheme = theme
-        val isPortrait = context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        isPortrait = context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        isFullscreen = false
+        fitToView = true
+        fullscreenButton = null
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = ViewGroup.LayoutParams(
@@ -109,6 +119,7 @@ class MediaController(
         }
         adapter = MediaAdapter()
         rv.adapter = adapter
+        listPane = rv
         if (!isPortrait) split.addView(rv)
 
         val pWrap = FrameLayout(context).apply {
@@ -123,14 +134,62 @@ class MediaController(
             }
             background = UiFactory.beveledPanelBg(context, theme, 14f, 1.5f, fillOverride = Color.BLACK)
         }
+        playerWrap = pWrap
         val pv = android.view.LayoutInflater.from(context)
             .inflate(com.kaptur.kokpit.R.layout.kaptur_player_view, pWrap, false) as PlayerView
         pv.apply {
             useController = true
             layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+            resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
         }
         playerView = pv
         pWrap.addView(pv)
+        getPlaybackService()?.let { svc ->
+            if (svc.currentIsVideo) pv.player = svc.exoPlayer
+        }
+        val fitButton = UiFactory.mediaIconButton(
+            context,
+            com.kaptur.kokpit.R.drawable.ic_fit_screen_24,
+            theme,
+            "Görüntüyü sığdır"
+        ) {}
+        fitButton.setOnClickListener {
+            fitToView = !fitToView
+            pv.resizeMode = if (fitToView) {
+                androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+            } else {
+                androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            }
+            fitButton.contentDescription = if (fitToView) "Görüntüyü sığdır" else "Görüntüyü doldur"
+        }
+        val fsButton = UiFactory.mediaIconButton(
+            context,
+            com.kaptur.kokpit.R.drawable.ic_fullscreen_24,
+            theme,
+            "Tam ekran aç"
+        ) { toggleFullscreen() }
+        fullscreenButton = fsButton
+        val videoActions = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.END
+            ).apply {
+                bottomMargin = UiFactory.dp(context, 8f)
+                marginEnd = UiFactory.dp(context, 8f)
+            }
+        }
+        videoActions.addView(fitButton, LinearLayout.LayoutParams(UiFactory.dp(context, 40f), UiFactory.dp(context, 40f)).apply {
+            marginStart = UiFactory.dp(context, 2f)
+            marginEnd = UiFactory.dp(context, 2f)
+        })
+        videoActions.addView(fsButton, LinearLayout.LayoutParams(UiFactory.dp(context, 40f), UiFactory.dp(context, 40f)).apply {
+            marginStart = UiFactory.dp(context, 2f)
+            marginEnd = UiFactory.dp(context, 2f)
+        })
+        pWrap.addView(videoActions)
         if (isPortrait) {
             // Keep the video at a usable landscape-like size above the scrollable list.
             split.addView(pWrap)
@@ -142,6 +201,28 @@ class MediaController(
         root.addView(split)
         scanMedia()
         return root
+    }
+
+    private fun toggleFullscreen() {
+        isFullscreen = !isFullscreen
+        listPane?.visibility = if (isFullscreen) View.GONE else View.VISIBLE
+        (playerWrap?.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+            lp.width = if (isPortrait) LinearLayout.LayoutParams.MATCH_PARENT else 0
+            lp.height = if (isPortrait) 0 else LinearLayout.LayoutParams.MATCH_PARENT
+            lp.weight = if (isFullscreen) 1f else if (isPortrait) 0.42f else 0.58f
+        }
+        fullscreenButton?.apply {
+            setImageResource(
+                if (isFullscreen) com.kaptur.kokpit.R.drawable.ic_fullscreen_exit_24
+                else com.kaptur.kokpit.R.drawable.ic_fullscreen_24
+            )
+            contentDescription = if (isFullscreen) "Tam ekrandan çık" else "Tam ekran aç"
+        }
+        playerWrap?.requestLayout()
+    }
+
+    fun enterFullscreen() {
+        if (!isFullscreen) toggleFullscreen()
     }
 
     private fun scanMedia() {

@@ -3,6 +3,7 @@ package com.kaptur.kokpit.ui.controllers
 import android.content.Context
 import android.content.ClipData
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.text.TextUtils
 import android.view.DragEvent
@@ -48,7 +49,8 @@ class DashboardController(
     private val getPlaybackService: () -> PlaybackService?,
     private val getLiveWebView: (isMusic: Boolean) -> View,
     private val controlWebMedia: (isMusic: Boolean, action: String) -> Unit,
-    private val getMapPreviewView: (ThemePalette) -> View
+    private val getMapPreviewView: (ThemePalette) -> View,
+    private val onOpenFullscreenScreen: (AppScreen) -> Unit = onOpenScreen
 ) {
     private val prefs = KapturApp.instance.prefs
     private var editMode = false
@@ -544,16 +546,26 @@ class DashboardController(
         var onStageTouched: (() -> Unit)? = null
         var onVideoDoubleTap: (() -> Unit)? = null
         var controlsOverlay: View? = null
+        val controlHitZones = mutableListOf<View>()
         var lastTapAt = 0L
         var lastTapWasVideo = false
         var consumeDoubleTap = false
         val stage = object : FrameLayout(context) {
+            private fun hitsControl(event: MotionEvent): Boolean {
+                if (controlsOverlay?.visibility != View.VISIBLE) return false
+                val stageLocation = IntArray(2)
+                getLocationOnScreen(stageLocation)
+                val x = stageLocation[0] + event.x.toInt()
+                val y = stageLocation[1] + event.y.toInt()
+                return controlHitZones.any { zone ->
+                    val bounds = Rect()
+                    zone.visibility == View.VISIBLE && zone.getGlobalVisibleRect(bounds) && bounds.contains(x, y)
+                }
+            }
+
             override fun dispatchTouchEvent(event: MotionEvent): Boolean {
                 if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-                    val controls = controlsOverlay
-                    val hitControls = controls?.visibility == View.VISIBLE &&
-                        event.x >= controls.left && event.x <= controls.right &&
-                        event.y >= controls.top && event.y <= controls.bottom
+                    val hitControls = hitsControl(event)
                     val now = android.os.SystemClock.uptimeMillis()
                     if (!hitControls && lastTapWasVideo && now - lastTapAt <= 360L) {
                         lastTapAt = 0L
@@ -575,10 +587,7 @@ class DashboardController(
                 }
                 if (event.actionMasked == MotionEvent.ACTION_UP) onStageTouched?.invoke()
                 if (event.actionMasked == MotionEvent.ACTION_UP) {
-                    val controls = controlsOverlay
-                    val hitControls = controls?.visibility == View.VISIBLE &&
-                        event.x >= controls.left && event.x <= controls.right &&
-                        event.y >= controls.top && event.y <= controls.bottom
+                    val hitControls = hitsControl(event)
                     lastTapAt = android.os.SystemClock.uptimeMillis()
                     lastTapWasVideo = !hitControls
                 }
@@ -587,11 +596,13 @@ class DashboardController(
         }.apply {
             layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
             setBackgroundColor(Color.BLACK)
+            isClickable = true
+            isFocusable = true
         }
         (content.parent as? ViewGroup)?.removeView(content)
         stage.addView(content, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        val overlay = buildHomeMediaInfoPanel(mode, title, isWeb) as FrameLayout
-        controlsOverlay = overlay.findViewWithTag("home_media_transport") as View
+        val overlay = buildHomeMediaInfoPanel(mode, title, isWeb, controlHitZones) as FrameLayout
+        controlsOverlay = overlay.findViewWithTag("home_media_controls") as View
         stage.addView(
             overlay,
             FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
@@ -608,6 +619,7 @@ class DashboardController(
             controls.animate().cancel()
             controls.visibility = View.VISIBLE
             controls.alpha = 1f
+            controls.bringToFront()
             controls.postDelayed(hideOverlay, 4000L)
         }
         onStageTouched = { revealOverlay() }
@@ -632,7 +644,12 @@ class DashboardController(
         return stage
     }
 
-    private fun buildHomeMediaInfoPanel(mode: String, title: String, isWeb: Boolean): View {
+    private fun buildHomeMediaInfoPanel(
+        mode: String,
+        title: String,
+        isWeb: Boolean,
+        controlHitZones: MutableList<View>
+    ): View {
         val panel = FrameLayout(context)
         val spectrum = SpectrumView(context).apply {
             visualizerStyle = prefs.spectrumStyle
@@ -658,47 +675,113 @@ class DashboardController(
             ellipsize = TextUtils.TruncateAt.END
             setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 3f), UiFactory.dp(context, 8f), UiFactory.dp(context, 3f))
             setBackgroundColor(Color.parseColor("#55303030"))
-            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 190f), UiFactory.dp(context, 34f), Gravity.BOTTOM or Gravity.START).apply {
-                setMargins(UiFactory.dp(context, 6f), 0, 0, UiFactory.dp(context, 6f))
+            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 184f), UiFactory.dp(context, 32f), Gravity.BOTTOM or Gravity.START).apply {
+                setMargins(UiFactory.dp(context, 6f), 0, 0, UiFactory.dp(context, 54f))
             }
         }
         homeInlineTitle = titleLabel
         panel.addView(titleLabel)
-        val controls = LinearLayout(context).apply {
+        val controlsDock = FrameLayout(context).apply {
+            tag = "home_media_controls"
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        }
+        val transport = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(UiFactory.dp(context, 6f), UiFactory.dp(context, 4f), UiFactory.dp(context, 6f), UiFactory.dp(context, 4f))
-            setBackgroundColor(Color.parseColor("#66070B12"))
             tag = "home_media_transport"
-            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 164f), UiFactory.dp(context, 58f), Gravity.CENTER)
         }
-        fun addControl(label: String, action: String) {
-            val description = when (action) {
-                "prev" -> "Önceki"
-                "toggle" -> "Oynat veya duraklat"
-                else -> "Sonraki"
-            }
-            controls.addView(UiFactory.pillButton(context, label, currentTheme, true) {
-                if (isWeb) controlWebMedia(mode == "ym", action)
-                else when (action) {
-                    "prev" -> getPlaybackService()?.skipPrev()
-                    "toggle" -> getPlaybackService()?.togglePlayPause()
-                    "next" -> getPlaybackService()?.skipNext()
-                }
-            }.apply {
-                textSize = 13f
-                contentDescription = description
-                setPadding(UiFactory.dp(context, 3f), 0, UiFactory.dp(context, 3f), 0)
-                layoutParams = LinearLayout.LayoutParams(UiFactory.dp(context, 44f), UiFactory.dp(context, 44f)).apply {
-                    marginStart = UiFactory.dp(context, 2f)
-                    marginEnd = UiFactory.dp(context, 2f)
-                }
+        fun addTransportButton(button: View) {
+            transport.addView(button, LinearLayout.LayoutParams(UiFactory.dp(context, 40f), UiFactory.dp(context, 40f)).apply {
+                marginStart = UiFactory.dp(context, 3f)
+                marginEnd = UiFactory.dp(context, 3f)
             })
         }
-        addControl("⏮", "prev")
-        addControl("⏯", "toggle")
-        addControl("⏭", "next")
-        panel.addView(controls)
+        addTransportButton(UiFactory.mediaIconButton(context, com.kaptur.kokpit.R.drawable.ic_media_previous_24, currentTheme, "Önceki") {
+            if (isWeb) controlWebMedia(mode == "ym", "prev") else getPlaybackService()?.skipPrev()
+        })
+        val toggleButton = UiFactory.mediaIconButton(
+            context,
+            if (getPlaybackService()?.exoPlayer?.isPlaying == true) com.kaptur.kokpit.R.drawable.ic_media_pause_24 else com.kaptur.kokpit.R.drawable.ic_media_play_24,
+            currentTheme,
+            "Oynat veya duraklat",
+            sizeDp = 44f
+        ) {}
+        toggleButton.setOnClickListener {
+            if (isWeb) {
+                controlWebMedia(mode == "ym", "toggle")
+            } else {
+                getPlaybackService()?.let { svc ->
+                    svc.togglePlayPause()
+                    toggleButton.setImageResource(
+                        if (svc.exoPlayer.isPlaying) com.kaptur.kokpit.R.drawable.ic_media_pause_24
+                        else com.kaptur.kokpit.R.drawable.ic_media_play_24
+                    )
+                }
+            }
+        }
+        addTransportButton(toggleButton)
+        addTransportButton(UiFactory.mediaIconButton(context, com.kaptur.kokpit.R.drawable.ic_media_next_24, currentTheme, "Sonraki") {
+            if (isWeb) controlWebMedia(mode == "ym", "next") else getPlaybackService()?.skipNext()
+        })
+        controlsDock.addView(transport, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        ).apply { bottomMargin = UiFactory.dp(context, 5f) })
+        controlHitZones.add(transport)
+
+        if (!isWeb && (mode == "tv" || mode == "media")) {
+            val playerView = heroPlayerView
+            if (playerView != null) {
+                var fitToView = true
+                val actions = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER
+                    tag = "home_media_actions"
+                }
+                val fitButton = UiFactory.mediaIconButton(
+                    context,
+                    com.kaptur.kokpit.R.drawable.ic_fit_screen_24,
+                    currentTheme,
+                    "Görüntüyü sığdır veya doldur"
+                ) {}
+                fitButton.setOnClickListener {
+                    fitToView = !fitToView
+                    playerView.resizeMode = if (fitToView) {
+                        androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    } else {
+                        androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                    }
+                    fitButton.contentDescription = if (fitToView) "Görüntüyü sığdır" else "Görüntüyü doldur"
+                }
+                val fullscreenButton = UiFactory.mediaIconButton(
+                    context,
+                    com.kaptur.kokpit.R.drawable.ic_fullscreen_24,
+                    currentTheme,
+                    "Tam ekran aç"
+                ) {
+                    onOpenFullscreenScreen(if (mode == "media") AppScreen.MEDIA else AppScreen.TV)
+                }
+                actions.addView(fitButton, LinearLayout.LayoutParams(UiFactory.dp(context, 40f), UiFactory.dp(context, 40f)).apply {
+                    marginStart = UiFactory.dp(context, 2f)
+                    marginEnd = UiFactory.dp(context, 2f)
+                })
+                actions.addView(fullscreenButton, LinearLayout.LayoutParams(UiFactory.dp(context, 40f), UiFactory.dp(context, 40f)).apply {
+                    marginStart = UiFactory.dp(context, 2f)
+                    marginEnd = UiFactory.dp(context, 2f)
+                })
+                controlsDock.addView(actions, FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM or Gravity.END
+                ).apply {
+                    bottomMargin = UiFactory.dp(context, 5f)
+                    marginEnd = UiFactory.dp(context, 5f)
+                })
+                controlHitZones.add(actions)
+            }
+        }
+        panel.addView(controlsDock)
         return panel
     }
 

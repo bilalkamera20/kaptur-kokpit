@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -45,11 +46,13 @@ class TvController(
     private var query = ""
     private var isFullscreen = false
     private var isLandscape = false
+    private var fitToView = true
 
     private var listPane: LinearLayout? = null
     private var playerWrap: FrameLayout? = null
     private var playerView: PlayerView? = null
     private var nowPlayingLabel: TextView? = null
+    private var fullscreenButton: ImageButton? = null
     private var groupBar: LinearLayout? = null
     private var adapter: ChannelAdapter? = null
     private var currentTheme: ThemePalette = com.kaptur.kokpit.data.Themes.byId(prefs.themeId)
@@ -58,6 +61,8 @@ class TvController(
         currentTheme = theme
         activeGroup = startGroup
         isFullscreen = false
+        fitToView = true
+        fullscreenButton = null
         isLandscape = context.resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -133,8 +138,12 @@ class TvController(
             maxLines = 1
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
-        var fitToView = true
-        val fitBtn = UiFactory.pillButton(context, "⤢ Sığdır", theme) {}
+        val fitBtn = UiFactory.mediaIconButton(
+            context,
+            com.kaptur.kokpit.R.drawable.ic_fit_screen_24,
+            theme,
+            "Görüntüyü sığdır"
+        ) {}
         fitBtn.setOnClickListener {
             fitToView = !fitToView
             pv.resizeMode = if (fitToView) {
@@ -142,15 +151,41 @@ class TvController(
             } else {
                 androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
             }
-            fitBtn.text = if (fitToView) "⤢ Sığdır" else "↔ Doldur"
+            fitBtn.contentDescription = if (fitToView) "Görüntüyü sığdır" else "Görüntüyü doldur"
         }
-        val fsBtn = UiFactory.pillButton(context, "⛶ Tam Ekran", theme) {
+        val fsBtn = UiFactory.mediaIconButton(
+            context,
+            com.kaptur.kokpit.R.drawable.ic_fullscreen_24,
+            theme,
+            "Tam ekran aç"
+        ) {
             toggleFullscreen()
         }
-        overlayTop.addView(fitBtn)
+        fullscreenButton = fsBtn
         overlayTop.addView(nowPlayingLabel)
-        overlayTop.addView(fsBtn)
         pWrap.addView(overlayTop)
+        val bottomActions = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(UiFactory.dp(context, 3f), UiFactory.dp(context, 2f), UiFactory.dp(context, 3f), UiFactory.dp(context, 2f))
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.END
+            ).apply {
+                bottomMargin = UiFactory.dp(context, 8f)
+                marginEnd = UiFactory.dp(context, 8f)
+            }
+        }
+        bottomActions.addView(fitBtn, LinearLayout.LayoutParams(UiFactory.dp(context, 40f), UiFactory.dp(context, 40f)).apply {
+            marginStart = UiFactory.dp(context, 2f)
+            marginEnd = UiFactory.dp(context, 2f)
+        })
+        bottomActions.addView(fsBtn, LinearLayout.LayoutParams(UiFactory.dp(context, 40f), UiFactory.dp(context, 40f)).apply {
+            marginStart = UiFactory.dp(context, 2f)
+            marginEnd = UiFactory.dp(context, 2f)
+        })
+        pWrap.addView(bottomActions)
 
         val controlsPane = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -233,6 +268,13 @@ class TvController(
 
     private fun toggleFullscreen() {
         isFullscreen = !isFullscreen
+        fullscreenButton?.apply {
+            setImageResource(
+                if (isFullscreen) com.kaptur.kokpit.R.drawable.ic_fullscreen_exit_24
+                else com.kaptur.kokpit.R.drawable.ic_fullscreen_24
+            )
+            contentDescription = if (isFullscreen) "Tam ekrandan çık" else "Tam ekran aç"
+        }
         val vis = if (isFullscreen) View.GONE else View.VISIBLE
         listPane?.visibility = vis
         (playerWrap?.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
@@ -241,6 +283,10 @@ class TvController(
             lp.weight = if (isFullscreen) 1f else if (isLandscape) 0.70f else 0.50f
         }
         playerWrap?.requestLayout()
+    }
+
+    fun enterFullscreen() {
+        if (!isFullscreen) toggleFullscreen()
     }
 
     fun reattachPlayer() {

@@ -1,13 +1,16 @@
 package com.kaptur.kokpit.ui.views
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
 import android.view.View
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.kaptur.kokpit.data.ThemePalette
@@ -166,6 +169,35 @@ object UiFactory {
             setColor(if (highlighted) theme.accentSoft else theme.cardBgAlt)
             setStroke(dp(ctx, 1.5f), if (highlighted) theme.accent else theme.cardStroke)
         }
+        setOnClickListener { onClick() }
+    }
+
+    fun mediaIconButton(
+        ctx: Context,
+        iconRes: Int,
+        theme: ThemePalette,
+        contentDescription: String,
+        sizeDp: Float = 42f,
+        onClick: () -> Unit
+    ): ImageButton = ImageButton(ctx).apply {
+        val px = dp(ctx, sizeDp)
+        layoutParams = LinearLayout.LayoutParams(px, px)
+        scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+        setPadding(dp(ctx, 10f), dp(ctx, 10f), dp(ctx, 10f), dp(ctx, 10f))
+        setImageResource(iconRes)
+        imageTintList = ColorStateList.valueOf(theme.textPrimary)
+        background = RippleDrawable(
+            ColorStateList.valueOf(withAlpha(theme.accentBright, 110)),
+            GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(withAlpha(theme.cardBgAlt, 238))
+                setStroke(dp(ctx, 1f), withAlpha(theme.accentBright, 130))
+            },
+            null
+        )
+        this.contentDescription = contentDescription
+        isClickable = true
+        isFocusable = true
         setOnClickListener { onClick() }
     }
 
