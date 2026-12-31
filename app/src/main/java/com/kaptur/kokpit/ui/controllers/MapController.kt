@@ -68,6 +68,12 @@ class MapController(
     private var searchInput: EditText? = null
     private var mapSpectrum: SpectrumView? = null
     private var mapSpectrumPanel: View? = null
+    private val mapSpectrumStyles = listOf(
+        SpectrumView.STYLE_RADIO_GOLD_BARS,
+        SpectrumView.STYLE_WAVE,
+        SpectrumView.STYLE_SINGLE_WAVE,
+        SpectrumView.STYLE_MIRROR
+    )
     private var mediaControlsActive = false
     private var currentTheme: ThemePalette = com.kaptur.kokpit.data.Themes.byId(prefs.themeId)
 
@@ -368,11 +374,13 @@ class MapController(
             isFocusable = true
             layoutParams = FrameLayout.LayoutParams(
                 UiFactory.dp(context, spectrumWidthDp),
-                UiFactory.dp(context, 72f),
-                Gravity.END or Gravity.TOP
-            ).apply { setMargins(0, UiFactory.dp(context, 72f), UiFactory.dp(context, 8f), 0) }
+                UiFactory.dp(context, 88f),
+                Gravity.START or Gravity.TOP
+            ).apply { setMargins(UiFactory.dp(context, 8f), UiFactory.dp(context, 72f), 0, 0) }
             setOnClickListener {
-                val nextName = cycleStyle()
+                val nextStyleIndex = (mapSpectrumStyles.indexOf(visualizerStyle) + 1) % mapSpectrumStyles.size
+                visualizerStyle = mapSpectrumStyles[nextStyleIndex]
+                val nextName = SpectrumView.styleName(visualizerStyle)
                 prefs.navigationSpectrumStyle = visualizerStyle
                 contentDescription = "Navigasyon spektrumu: $nextName. Stili değiştirmek için dokunun"
                 Toast.makeText(context, "Navigasyon spektrumu: $nextName", Toast.LENGTH_SHORT).show()
@@ -395,7 +403,7 @@ class MapController(
             alpha = 0.42f
             val sz = UiFactory.dp(context, dialSizeDp)
             layoutParams = FrameLayout.LayoutParams(sz, sz, Gravity.END or Gravity.BOTTOM).apply {
-                setMargins(0, 0, UiFactory.dp(context, 8f), UiFactory.dp(context, 112f))
+                setMargins(0, 0, UiFactory.dp(context, 8f), UiFactory.dp(context, 80f))
             }
         }
         mapSpeedDial = dial
