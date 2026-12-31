@@ -26,7 +26,6 @@ import com.kaptur.kokpit.data.RouteInfo
 import com.kaptur.kokpit.data.SavedPlace
 import com.kaptur.kokpit.data.ThemePalette
 import com.kaptur.kokpit.ui.views.UiFactory
-import com.kaptur.kokpit.ui.views.SpectrumView
 import com.kaptur.kokpit.util.LocationHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -66,15 +65,6 @@ class MapController(
     private var routeTitle: TextView? = null
     private var routeDetail: TextView? = null
     private var searchInput: EditText? = null
-    private var mapSpectrum: SpectrumView? = null
-    private var mapSpectrumPanel: View? = null
-    private val mapSpectrumStyles = listOf(
-        SpectrumView.STYLE_RADIO_GOLD_BARS,
-        SpectrumView.STYLE_WAVE,
-        SpectrumView.STYLE_SINGLE_WAVE,
-        SpectrumView.STYLE_MIRROR
-    )
-    private var mediaControlsActive = false
     private var currentTheme: ThemePalette = com.kaptur.kokpit.data.Themes.byId(prefs.themeId)
 
     /** A separate, compact WebView for the dashboard; never reparent the full-screen map WebView. */
@@ -360,38 +350,10 @@ class MapController(
 
         root.addView(bottomWrap)
 
-        // Large, standalone transparent spectrum overlay: no backing panel or colored border.
+        // Enlarged analog speedometer anchored at the lower-right, above the bottom controls.
         val screenWidthDp = context.resources.displayMetrics.widthPixels /
             context.resources.displayMetrics.density
-        val spectrumWidthDp = (screenWidthDp * 0.66f).coerceIn(220f, 340f)
-        val spectrum = SpectrumView(context).apply {
-            visualizerStyle = prefs.navigationSpectrumStyle
-            primaryColor = theme.accentBright
-            secondaryColor = theme.accentSecondary
-            alpha = 0.92f
-            contentDescription = "Navigasyon spektrumu: ${SpectrumView.styleName(visualizerStyle)}. Stili değiştirmek için dokunun"
-            isClickable = true
-            isFocusable = true
-            layoutParams = FrameLayout.LayoutParams(
-                UiFactory.dp(context, spectrumWidthDp),
-                UiFactory.dp(context, 88f),
-                Gravity.START or Gravity.TOP
-            ).apply { setMargins(UiFactory.dp(context, 8f), UiFactory.dp(context, 72f), 0, 0) }
-            setOnClickListener {
-                val nextStyleIndex = (mapSpectrumStyles.indexOf(visualizerStyle) + 1) % mapSpectrumStyles.size
-                visualizerStyle = mapSpectrumStyles[nextStyleIndex]
-                val nextName = SpectrumView.styleName(visualizerStyle)
-                prefs.navigationSpectrumStyle = visualizerStyle
-                contentDescription = "Navigasyon spektrumu: $nextName. Stili değiştirmek için dokunun"
-                Toast.makeText(context, "Navigasyon spektrumu: $nextName", Toast.LENGTH_SHORT).show()
-            }
-        }
-        mapSpectrum = spectrum
-        mapSpectrumPanel = spectrum
-        root.addView(spectrum)
-
-        // Subdued analog speedometer at lower-right, clear of the map's bottom controls.
-        val dialSizeDp = (screenWidthDp * 0.38f).coerceIn(136f, 176f)
+        val dialSizeDp = (screenWidthDp * 0.50f).coerceIn(180f, 220f)
         val dial = com.kaptur.kokpit.ui.views.SpeedometerView(context).apply {
             style = com.kaptur.kokpit.ui.views.SpeedometerView.STYLE_ARC
             accentColor = theme.accent
@@ -403,7 +365,7 @@ class MapController(
             alpha = 0.42f
             val sz = UiFactory.dp(context, dialSizeDp)
             layoutParams = FrameLayout.LayoutParams(sz, sz, Gravity.END or Gravity.BOTTOM).apply {
-                setMargins(0, 0, UiFactory.dp(context, 8f), UiFactory.dp(context, 80f))
+                setMargins(0, 0, UiFactory.dp(context, 8f), UiFactory.dp(context, 92f))
             }
         }
         mapSpeedDial = dial
@@ -447,20 +409,11 @@ class MapController(
         refreshMediaControls()
     }
 
-    /** Updates the map's decorative audio spectrum; no media source/title/transport controls are shown here. */
-    fun refreshMediaControls() {
-        val controls = getMediaControls()
-        mapSpectrum?.apply {
-            attachAudioSession(controls?.audioSessionId ?: 0)
-            isAnimating = mediaControlsActive
-        }
-    }
+    /** Compatibility callback retained for callers; the map spectrum has been removed. */
+    fun refreshMediaControls() = Unit
 
-    fun setMediaControlsActive(active: Boolean) {
-        if (mediaControlsActive == active) return
-        mediaControlsActive = active
-        refreshMediaControls()
-    }
+    @Suppress("UNUSED_PARAMETER")
+    fun setMediaControlsActive(active: Boolean) = Unit
 
     fun invalidateMapSize() {
         if (mapReady) eval("invalidate()")
@@ -531,7 +484,6 @@ class MapController(
 
     private fun renderRouteOnMap(route: RouteInfo) {
         routeCard?.visibility = View.VISIBLE
-        setSpectrumTopMargin(142f)
         routeTitle?.text = String.format("🏁 %s • %.1f km • %d dk", route.destName, route.distanceKm, route.durationMin)
         routeDetail?.text = route.nextInstruction
         val json = gson.toJson(route.coordinates)
@@ -549,16 +501,8 @@ class MapController(
     fun clearRoute() {
         activeRoute = null
         routeCard?.visibility = View.GONE
-        setSpectrumTopMargin(72f)
         eval("clearRoute()")
         evalPreview("clearRoute()")
-    }
-
-    private fun setSpectrumTopMargin(marginDp: Float) {
-        val panel = mapSpectrumPanel ?: return
-        val params = panel.layoutParams as? FrameLayout.LayoutParams ?: return
-        params.topMargin = UiFactory.dp(context, marginDp)
-        panel.layoutParams = params
     }
 
     private fun eval(js: String) {
