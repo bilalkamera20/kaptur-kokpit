@@ -185,7 +185,7 @@ object UiFactory {
         scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
         setPadding(dp(ctx, 10f), dp(ctx, 10f), dp(ctx, 10f), dp(ctx, 10f))
         setImageResource(iconRes)
-        imageTintList = ColorStateList.valueOf(theme.textPrimary)
+        imageTintList = ColorStateList.valueOf(theme.accentBright)
         background = RippleDrawable(
             ColorStateList.valueOf(withAlpha(theme.accentBright, 110)),
             GradientDrawable().apply {

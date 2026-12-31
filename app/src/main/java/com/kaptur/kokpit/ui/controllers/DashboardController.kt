@@ -619,7 +619,6 @@ class DashboardController(
             controls.animate().cancel()
             controls.visibility = View.VISIBLE
             controls.alpha = 1f
-            controls.bringToFront()
             controls.postDelayed(hideOverlay, 4000L)
         }
         onStageTouched = { revealOverlay() }
@@ -656,9 +655,9 @@ class DashboardController(
             primaryColor = currentTheme.accentBright
             secondaryColor = currentTheme.accent
             if (!isWeb) getPlaybackService()?.let { attachAudioSession(it.exoPlayer.audioSessionId) }
-            isAnimating = isWeb || getPlaybackService()?.exoPlayer?.isPlaying == true
-            alpha = 0.28f
-            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 210f), UiFactory.dp(context, 54f), Gravity.TOP or Gravity.END).apply {
+            isAnimating = true
+            alpha = 0.68f
+            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 200f), UiFactory.dp(context, 58f), Gravity.TOP or Gravity.END).apply {
                 setMargins(0, UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), 0)
             }
             contentDescription = "Canlı ses spektrumu"
@@ -782,6 +781,7 @@ class DashboardController(
             }
         }
         panel.addView(controlsDock)
+        spectrum.bringToFront()
         return panel
     }
 
@@ -1497,7 +1497,7 @@ class DashboardController(
         currentPlayingTitle = title
         currentPlayingSub = subtitle
         currentIsPlaying = isPlaying
-        heroSpectrumView?.isAnimating = isPlaying
+        heroSpectrumView?.isAnimating = isPlaying || activeHeroTab == "tv" || activeHeroTab == "media" || activeHeroTab == "youtube" || activeHeroTab == "ym"
         if (title.isNotBlank() && activeHeroTab != "youtube" && activeHeroTab != "ym") {
             heroMediaLabel?.text = if (subtitle.isNotBlank()) "$title • $subtitle" else title
             homeInlineTitle?.text = title
