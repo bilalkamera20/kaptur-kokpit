@@ -74,14 +74,14 @@ class WebMediaController(
             setBackgroundColor(Color.parseColor("#EE0B0E14"))
         }
         headerBar = top
-        top.addView(UiFactory.pillButton(context, "←", theme) { onBack() })
+        top.addView(UiFactory.mediaIconButton(context, com.kaptur.kokpit.R.drawable.ic_arrow_back_24, theme, "Geri", 38f) { onBack() })
         top.addView(space(4f))
-        top.addView(UiFactory.pillButton(context, "🏠", theme) { webView?.loadUrl(homeUrl) })
+        top.addView(UiFactory.mediaIconButton(context, com.kaptur.kokpit.R.drawable.ic_home_24, theme, "YouTube ana sayfası", 38f) { webView?.loadUrl(homeUrl) })
         top.addView(space(4f))
-        top.addView(UiFactory.pillButton(context, "🎙", theme, true) { onMicClick() })
+        top.addView(UiFactory.mediaIconButton(context, com.kaptur.kokpit.R.drawable.ic_mic_24, theme, "Sesli arama", 38f) { onMicClick() })
         top.addView(space(5f))
         titleLabel = TextView(context).apply {
-            text = if (isMusicMode) "🎵 YouTube Müzik" else "▶️ YouTube"
+            text = if (isMusicMode) "YouTube Müzik" else "YouTube"
             textSize = 11.5f
             setTextColor(theme.textPrimary)
             maxLines = 1
@@ -93,7 +93,7 @@ class WebMediaController(
             top.addView(qualityBtn)
             top.addView(space(4f))
         }
-        top.addView(UiFactory.pillButton(context, "👤 Giriş", theme) {
+        top.addView(UiFactory.mediaIconButton(context, com.kaptur.kokpit.R.drawable.ic_account_circle_24, theme, "Google ile giriş", 38f) {
             webView?.loadUrl("https://accounts.google.com/ServiceLogin?continue=" + Uri.encode(homeUrl))
         })
         top.addView(space(4f))
@@ -181,12 +181,12 @@ class WebMediaController(
     }
 
     private fun qualityLabel(): String = when (prefs.youtubePreferredQuality) {
-        "1080p" -> "🎬 1080p"
-        "720p" -> "🎬 720p"
-        "480p" -> "🎬 480p"
-        "360p" -> "🎬 360p"
-        "240p" -> "🎬 240p"
-        else -> "🎬 Oto"
+        "1080p" -> "1080p"
+        "720p" -> "720p"
+        "480p" -> "480p"
+        "360p" -> "360p"
+        "240p" -> "240p"
+        else -> "Oto"
     }
 
     private fun showQualityPicker() {
@@ -241,7 +241,7 @@ class WebMediaController(
             "https://m.youtube.com/results?search_query=${Uri.encode(q)}"
         }
         webView?.post { webView?.loadUrl(url) }
-        titleLabel?.text = "🔎 $q"
+        titleLabel?.text = "Ara: $q"
     }
 
     /**

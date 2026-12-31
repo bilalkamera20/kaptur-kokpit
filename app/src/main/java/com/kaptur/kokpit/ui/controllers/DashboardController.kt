@@ -1294,14 +1294,14 @@ class DashboardController(
 
         heroStage?.background = UiFactory.beveledPanelBg(context, currentTheme, 14f, 1.4f)
         val tabItems = listOf(
-            "tv" to "TV",
-            "radio" to "Radyo",
-            "media" to "Medya",
-            "youtube" to "YT",
-            "ym" to "YM"
+            Triple("tv", "TV", com.kaptur.kokpit.R.drawable.ic_live_tv_24),
+            Triple("radio", "Radyo", com.kaptur.kokpit.R.drawable.ic_radio_24),
+            Triple("media", "Medya", com.kaptur.kokpit.R.drawable.ic_movie_24),
+            Triple("youtube", "YT", com.kaptur.kokpit.R.drawable.ic_smart_display_24),
+            Triple("ym", "YM", com.kaptur.kokpit.R.drawable.ic_music_note_24)
         )
-        tabItems.forEachIndexed { idx, (id, label) ->
-            val pill = UiFactory.pillButton(context, label, currentTheme, highlighted = (activeHeroTab == id)) {
+        tabItems.forEachIndexed { idx, (id, label, iconRes) ->
+            val pill = UiFactory.mediaPillButton(context, iconRes, label, currentTheme, highlighted = (activeHeroTab == id)) {
                 activeHeroTab = id
                 prefs.lastHomeMediaMode = id
                 rebuildHero()
@@ -1341,7 +1341,7 @@ class DashboardController(
                 }
                 heroMediaLabel = lbl
                 bar.addView(lbl)
-                bar.addView(UiFactory.pillButton(context, "Liste", currentTheme, true) { onOpenScreen(AppScreen.TV) }.apply {
+                bar.addView(UiFactory.mediaPillButton(context, com.kaptur.kokpit.R.drawable.ic_playlist_play_24, "Liste", currentTheme, true) { onOpenScreen(AppScreen.TV) }.apply {
                     textSize = 10f; setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 3f), UiFactory.dp(context, 8f), UiFactory.dp(context, 3f))
                 })
                 content.addView(bar)
@@ -1359,7 +1359,7 @@ class DashboardController(
                 }
                 heroMediaLabel = lbl
                 topRow.addView(lbl)
-                topRow.addView(UiFactory.pillButton(context, "Liste", currentTheme, true) { onOpenScreen(AppScreen.RADIO) }.apply {
+                topRow.addView(UiFactory.mediaPillButton(context, com.kaptur.kokpit.R.drawable.ic_playlist_play_24, "Liste", currentTheme, true) { onOpenScreen(AppScreen.RADIO) }.apply {
                     textSize = 10f; setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 3f), UiFactory.dp(context, 8f), UiFactory.dp(context, 3f))
                 })
                 wrap.addView(topRow)
@@ -1411,7 +1411,7 @@ class DashboardController(
                     text = "Yerel Medya"; textSize = 11f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE)
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 })
-                bar.addView(UiFactory.pillButton(context, "Dosyalar", currentTheme, true) { onOpenScreen(AppScreen.MEDIA) }.apply {
+                bar.addView(UiFactory.mediaPillButton(context, com.kaptur.kokpit.R.drawable.ic_folder_open_24, "Dosyalar", currentTheme, true) { onOpenScreen(AppScreen.MEDIA) }.apply {
                     textSize = 10f; setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 3f), UiFactory.dp(context, 8f), UiFactory.dp(context, 3f))
                 })
                 content.addView(bar)
@@ -1420,7 +1420,8 @@ class DashboardController(
     }
 
     private fun addInlineExpandBtn(content: FrameLayout, label: String, onClick: () -> Unit) {
-        val btn = UiFactory.pillButton(context, label, currentTheme, true, onClick).apply {
+        val iconRes = if (label.contains("YM", ignoreCase = true)) com.kaptur.kokpit.R.drawable.ic_music_note_24 else com.kaptur.kokpit.R.drawable.ic_smart_display_24
+        val btn = UiFactory.mediaPillButton(context, iconRes, label, currentTheme, true, onClick).apply {
             textSize = 9.5f
             alpha = 0.88f
             setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 4f), UiFactory.dp(context, 8f), UiFactory.dp(context, 4f))

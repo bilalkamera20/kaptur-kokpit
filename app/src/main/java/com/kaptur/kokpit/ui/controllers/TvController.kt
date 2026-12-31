@@ -1,6 +1,7 @@
 package com.kaptur.kokpit.ui.controllers
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
@@ -13,6 +14,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -131,7 +133,7 @@ class TvController(
             setBackgroundColor(Color.parseColor("#8A000000"))
         }
         nowPlayingLabel = TextView(context).apply {
-            text = "📺 Kanal seçin (Yolculukta kapanmaz)"
+            text = "Kanal seçin (Yolculukta kapanmaz)"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
@@ -204,7 +206,7 @@ class TvController(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, UiFactory.dp(context, 6f), 0, UiFactory.dp(context, 4f))
         }
-        toolbar.addView(UiFactory.pillButton(context, "← Geri", theme) { onBack() })
+        toolbar.addView(UiFactory.mediaIconButton(context, com.kaptur.kokpit.R.drawable.ic_arrow_back_24, theme, "Geri", 38f) { onBack() })
         toolbar.addView(space(5f))
         val search = EditText(context).apply {
             hint = "Kanal ara... (örn: TRT 1, ATV, Spor)"
@@ -228,7 +230,7 @@ class TvController(
         }
         toolbar.addView(search)
         toolbar.addView(space(5f))
-        toolbar.addView(UiFactory.pillButton(context, "↻ Yenile", theme) { loadChannels(force = true) })
+        toolbar.addView(UiFactory.mediaIconButton(context, com.kaptur.kokpit.R.drawable.ic_refresh_24, theme, "Kanalları yenile", 38f) { loadChannels(force = true) })
         controlsPane.addView(toolbar)
 
         val gScroll = HorizontalScrollView(context).apply {
@@ -297,7 +299,7 @@ class TvController(
                     pv.player = null
                 }
                 pv.post { pv.player = svc.exoPlayer }
-                nowPlayingLabel?.text = "📺 ${svc.currentTitle}"
+                nowPlayingLabel?.text = svc.currentTitle
             }
         }
     }
@@ -311,7 +313,7 @@ class TvController(
             val svc = getPlaybackService()
             if (svc != null && svc.currentIsVideo && svc.currentUrl.isNotBlank()) {
                 playerView?.player = svc.exoPlayer
-                nowPlayingLabel?.text = "📺 ${svc.currentTitle}"
+                nowPlayingLabel?.text = svc.currentTitle
             } else {
                 nowPlayingLabel?.text = "${allChannels.size} kanal hazır • Aşağıdan kanal seçin"
             }
@@ -354,7 +356,7 @@ class TvController(
     fun playChannel(ch: ChannelItem) {
         val svc = getPlaybackService() ?: return
         playerView?.player = svc.exoPlayer
-        nowPlayingLabel?.text = "📺 ${ch.name} (${ch.group})"
+        nowPlayingLabel?.text = "${ch.name} (${ch.group})"
         svc.playStream(ch.name, ch.url, isRadio = false, isVideo = true, list = filtered.ifEmpty { allChannels })
         adapter?.notifyDataSetChanged()
     }
@@ -378,7 +380,7 @@ class TvController(
     }
 
     private inner class ChannelAdapter : RecyclerView.Adapter<ChannelAdapter.VH>() {
-        inner class VH(val row: LinearLayout, val name: TextView, val grp: TextView, val fav: TextView) :
+        inner class VH(val row: LinearLayout, val icon: ImageView, val name: TextView, val grp: TextView, val fav: ImageButton) :
             RecyclerView.ViewHolder(row)
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
@@ -392,6 +394,13 @@ class TvController(
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
+            val icon = ImageView(context).apply {
+                layoutParams = LinearLayout.LayoutParams(UiFactory.dp(context, 22f), UiFactory.dp(context, 22f)).apply {
+                    marginEnd = UiFactory.dp(context, 9f)
+                }
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                setImageResource(com.kaptur.kokpit.R.drawable.ic_live_tv_24)
+            }
             val name = TextView(context).apply {
                 textSize = 13.5f
                 typeface = Typeface.DEFAULT_BOLD
@@ -403,13 +412,17 @@ class TvController(
             }
             texts.addView(name)
             texts.addView(grp)
-            val fav = TextView(context).apply {
-                textSize = 18f
-                setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 2f), UiFactory.dp(context, 4f), UiFactory.dp(context, 2f))
-            }
+            val fav = UiFactory.mediaIconButton(
+                context,
+                com.kaptur.kokpit.R.drawable.ic_favorite_border_24,
+                currentTheme,
+                "Favoriye ekle",
+                34f
+            ) {}
+            row.addView(icon)
             row.addView(texts)
             row.addView(fav)
-            return VH(row, name, grp, fav)
+            return VH(row, icon, name, grp, fav)
         }
 
         override fun getItemCount(): Int = filtered.size
@@ -420,10 +433,12 @@ class TvController(
             val isFav = ch.url in prefs.favoriteChannels
             holder.name.text = "${position + 1}. ${ch.name}"
             holder.name.setTextColor(if (active) currentTheme.accent else currentTheme.textPrimary)
+            holder.icon.imageTintList = ColorStateList.valueOf(if (active) currentTheme.accentBright else currentTheme.accent)
             holder.grp.text = ch.group
             holder.grp.setTextColor(currentTheme.textSecondary)
-            holder.fav.text = if (isFav) "★" else "☆"
-            holder.fav.setTextColor(if (isFav) currentTheme.accent else currentTheme.textSecondary)
+            holder.fav.setImageResource(if (isFav) com.kaptur.kokpit.R.drawable.ic_favorite_24 else com.kaptur.kokpit.R.drawable.ic_favorite_border_24)
+            holder.fav.imageTintList = ColorStateList.valueOf(if (isFav) currentTheme.accent else currentTheme.textSecondary)
+            holder.fav.contentDescription = if (isFav) "Favorilerden çıkar" else "Favoriye ekle"
             holder.row.background = if (active) {
                 UiFactory.glassCardBg(context, currentTheme.accentSoft, currentTheme.accent, 10f, 1f)
             } else null

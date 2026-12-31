@@ -2,6 +2,7 @@ package com.kaptur.kokpit.ui.controllers
 
 import android.content.ContentUris
 import android.content.Context
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
@@ -11,6 +12,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.media3.ui.PlayerView
@@ -66,14 +68,14 @@ class MediaController(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, UiFactory.dp(context, 6f))
         }
-        top.addView(UiFactory.pillButton(context, "← Geri", theme) { onBack() })
+        top.addView(UiFactory.mediaIconButton(context, com.kaptur.kokpit.R.drawable.ic_arrow_back_24, theme, "Geri", 38f) { onBack() })
         top.addView(space(6f))
-        top.addView(UiFactory.pillButton(context, "🎵 Ses / Tümü", theme, !showVideoOnly) {
+        top.addView(UiFactory.mediaPillButton(context, com.kaptur.kokpit.R.drawable.ic_music_note_24, "Ses / Tümü", theme, !showVideoOnly) {
             showVideoOnly = false
             scanMedia()
         })
         top.addView(space(6f))
-        top.addView(UiFactory.pillButton(context, "🎬 Videolar", theme, showVideoOnly) {
+        top.addView(UiFactory.mediaPillButton(context, com.kaptur.kokpit.R.drawable.ic_movie_24, "Videolar", theme, showVideoOnly) {
             showVideoOnly = true
             scanMedia()
         })
@@ -86,7 +88,7 @@ class MediaController(
         }
         if (!isPortrait) {
             top.addView(space(6f))
-            top.addView(UiFactory.pillButton(context, "📂 Dosya Seç", theme, true) { onPickFile() })
+            top.addView(UiFactory.mediaPillButton(context, com.kaptur.kokpit.R.drawable.ic_folder_open_24, "Dosya Seç", theme, true) { onPickFile() })
             top.addView(statusLabel)
         }
         root.addView(top)
@@ -96,7 +98,7 @@ class MediaController(
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, 0, 0, UiFactory.dp(context, 6f))
             }
-            actionRow.addView(UiFactory.pillButton(context, "📂 Dosya Seç", theme, true) { onPickFile() })
+            actionRow.addView(UiFactory.mediaPillButton(context, com.kaptur.kokpit.R.drawable.ic_folder_open_24, "Dosya Seç", theme, true) { onPickFile() })
             statusLabel?.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             actionRow.addView(statusLabel)
             root.addView(actionRow)
@@ -281,25 +283,39 @@ class MediaController(
     }
 
     private inner class MediaAdapter : RecyclerView.Adapter<MediaAdapter.VH>() {
-        inner class VH(val row: LinearLayout, val title: TextView, val sub: TextView) : RecyclerView.ViewHolder(row)
+        inner class VH(val row: LinearLayout, val icon: ImageView, val title: TextView, val sub: TextView) : RecyclerView.ViewHolder(row)
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
             val row = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
                 setPadding(UiFactory.dp(context, 10f), UiFactory.dp(context, 8f), UiFactory.dp(context, 10f), UiFactory.dp(context, 8f))
                 layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             }
+            val icon = ImageView(context).apply {
+                layoutParams = LinearLayout.LayoutParams(UiFactory.dp(context, 25f), UiFactory.dp(context, 25f)).apply {
+                    marginEnd = UiFactory.dp(context, 10f)
+                }
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+            }
+            val textColumn = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
             val title = TextView(context).apply { textSize = 13f; typeface = Typeface.DEFAULT_BOLD; maxLines = 1 }
             val sub = TextView(context).apply { textSize = 10.5f; maxLines = 1 }
-            row.addView(title); row.addView(sub)
-            return VH(row, title, sub)
+            textColumn.addView(title); textColumn.addView(sub)
+            row.addView(icon); row.addView(textColumn)
+            return VH(row, icon, title, sub)
         }
 
         override fun getItemCount(): Int = items.size
 
         override fun onBindViewHolder(holder: VH, position: Int) {
             val m = items[position]
-            holder.title.text = "${if (m.isVideo) "🎬" else "🎵"} ${m.title}"
+            holder.icon.setImageResource(if (m.isVideo) com.kaptur.kokpit.R.drawable.ic_movie_24 else com.kaptur.kokpit.R.drawable.ic_music_note_24)
+            holder.icon.imageTintList = ColorStateList.valueOf(currentTheme.accentBright)
+            holder.title.text = m.title
             holder.title.setTextColor(currentTheme.textPrimary)
             holder.sub.text = m.artist
             holder.sub.setTextColor(currentTheme.textSecondary)

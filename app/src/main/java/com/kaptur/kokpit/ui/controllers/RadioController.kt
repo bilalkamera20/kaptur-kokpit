@@ -2,6 +2,7 @@ package com.kaptur.kokpit.ui.controllers
 
 import android.content.Context
 import android.content.res.Configuration
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.text.Editable
@@ -10,6 +11,8 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -47,6 +50,8 @@ class RadioController(
     private var spectrumView: SpectrumView? = null
     private var spectrumTitle: TextView? = null
     private var stationLabel: TextView? = null
+    private var playPauseButton: ImageButton? = null
+    private var favoritesButton: ImageButton? = null
     private var currentTheme: ThemePalette = com.kaptur.kokpit.data.Themes.byId(prefs.themeId)
 
     fun createView(theme: ThemePalette): View {
@@ -72,14 +77,23 @@ class RadioController(
             setTextColor(theme.accentSecondary)
             setPadding(0, 0, UiFactory.dp(context, 8f), 0)
         })
-        top.addView(UiFactory.pillButton(context, "← Geri", theme) { onBack() })
+        top.addView(UiFactory.mediaIconButton(context, com.kaptur.kokpit.R.drawable.ic_arrow_back_24, theme, "Geri", 38f) { onBack() })
         top.addView(space(5f))
-        top.addView(UiFactory.pillButton(context, "🎙 Asistan", theme, true) { onMicClick() })
+        top.addView(UiFactory.mediaIconButton(context, com.kaptur.kokpit.R.drawable.ic_mic_24, theme, "Asistan", 38f) { onMicClick() })
         top.addView(space(5f))
-        top.addView(UiFactory.pillButton(context, if (onlyFav) "★ Fav" else "☆ Fav", theme, onlyFav) {
+        favoritesButton = UiFactory.mediaIconButton(
+            context,
+            if (onlyFav) com.kaptur.kokpit.R.drawable.ic_favorite_24 else com.kaptur.kokpit.R.drawable.ic_favorite_border_24,
+            theme,
+            if (onlyFav) "Tüm kanalları göster" else "Favorileri göster",
+            38f
+        ) {
             onlyFav = !onlyFav
+            favoritesButton?.setImageResource(if (onlyFav) com.kaptur.kokpit.R.drawable.ic_favorite_24 else com.kaptur.kokpit.R.drawable.ic_favorite_border_24)
+            favoritesButton?.contentDescription = if (onlyFav) "Tüm kanalları göster" else "Favorileri göster"
             applyFilter()
-        })
+        }
+        top.addView(favoritesButton)
         stationLabel = TextView(context).apply {
             text = "${allStations.size} kanal"
             textSize = 11.5f
@@ -151,7 +165,7 @@ class RadioController(
             setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 8f), UiFactory.dp(context, 8f), UiFactory.dp(context, 8f))
         }
         val specTitle = TextView(context).apply {
-            text = "✦ ${SpectrumView.styleName(prefs.spectrumStyle)} • Dokun Değiştir"
+            text = "Spektrum • ${SpectrumView.styleName(prefs.spectrumStyle)} • Dokun"
             textSize = 10.5f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(theme.accentBright)
@@ -170,7 +184,7 @@ class RadioController(
             setOnClickListener {
                 val nextName = cycleStyle()
                 prefs.spectrumStyle = visualizerStyle
-                spectrumTitle?.text = "✦ $nextName • Dokun Değiştir"
+                spectrumTitle?.text = "Spektrum • $nextName • Dokun"
             }
         }
         spectrumView = spec
@@ -181,18 +195,49 @@ class RadioController(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        specBtns.addView(UiFactory.pillButton(context, "⏯ Oynat/Duraklat", theme) {
+        specBtns.addView(UiFactory.mediaIconButton(
+            context,
+            com.kaptur.kokpit.R.drawable.ic_media_previous_24,
+            theme,
+            "Önceki kanal",
+            42f
+        ) { getPlaybackService()?.skipPrev() })
+        specBtns.addView(space(3f))
+        playPauseButton = UiFactory.mediaIconButton(
+            context,
+            com.kaptur.kokpit.R.drawable.ic_media_play_24,
+            theme,
+            "Oynat / duraklat",
+            48f
+        ) {
+            val wasPlaying = getPlaybackService()?.exoPlayer?.isPlaying == true
             getPlaybackService()?.togglePlayPause()
-        })
+            playPauseButton?.setImageResource(if (wasPlaying) com.kaptur.kokpit.R.drawable.ic_media_play_24 else com.kaptur.kokpit.R.drawable.ic_media_pause_24)
+        }
+        specBtns.addView(playPauseButton)
+        specBtns.addView(space(3f))
+        specBtns.addView(UiFactory.mediaIconButton(
+            context,
+            com.kaptur.kokpit.R.drawable.ic_media_next_24,
+            theme,
+            "Sonraki kanal",
+            42f
+        ) { getPlaybackService()?.skipNext() })
         specBtns.addView(space(5f))
-        specBtns.addView(UiFactory.pillButton(context, "〰 Stil Seç (${SpectrumView.STYLE_COUNT})", theme, true) {
+        val styleButton = UiFactory.mediaIconButton(
+            context,
+            com.kaptur.kokpit.R.drawable.ic_equalizer_24,
+            theme,
+            "Spektrum stilini seç",
+            42f
+        ) {
             val names = SpectrumView.ALL_NAMES.toTypedArray()
             val dlg = android.app.AlertDialog.Builder(context)
                 .setTitle("Winamp / MilkDrop Görsel Stili")
                 .setSingleChoiceItems(names, spec.visualizerStyle) { d, which ->
                     spec.visualizerStyle = which
                     prefs.spectrumStyle = which
-                    spectrumTitle?.text = "✦ ${SpectrumView.styleName(which)} • Dokun Değiştir"
+                    spectrumTitle?.text = "Spektrum • ${SpectrumView.styleName(which)} • Dokun"
                     d.dismiss()
                 }
                 .show()
@@ -200,7 +245,8 @@ class RadioController(
                 UiFactory.beveledPanelBg(context, theme, 18f, 1.5f, fillOverride = UiFactory.withAlpha(UiFactory.blend(theme.bgTop, Color.BLACK, 0.35f), 246))
             )
             dlg.findViewById<TextView>(android.R.id.title)?.setTextColor(theme.accentBright)
-        })
+        }
+        specBtns.addView(styleButton)
         center.addView(specBtns)
         body.addView(center)
 
@@ -242,7 +288,9 @@ class RadioController(
         val svc = getPlaybackService() ?: return
         svc.playStream(st.name, st.url, isRadio = true, isVideo = false, list = filtered.ifEmpty { allStations })
         spectrumView?.isAnimating = true
-        stationLabel?.text = "♪ ${st.name}"
+        stationLabel?.text = st.name
+        playPauseButton?.setImageResource(com.kaptur.kokpit.R.drawable.ic_media_pause_24)
+        playPauseButton?.contentDescription = "Duraklat"
         adapter?.notifyDataSetChanged()
     }
 
@@ -260,7 +308,9 @@ class RadioController(
 
     fun updatePlaybackState(title: String, isPlaying: Boolean) {
         spectrumView?.isAnimating = isPlaying
-        if (title.isNotBlank()) stationLabel?.text = if (isPlaying) "♪ $title • CANLI" else "$title • Duraklatıldı"
+        if (title.isNotBlank()) stationLabel?.text = if (isPlaying) "$title • CANLI" else "$title • Duraklatıldı"
+        playPauseButton?.setImageResource(if (isPlaying) com.kaptur.kokpit.R.drawable.ic_media_pause_24 else com.kaptur.kokpit.R.drawable.ic_media_play_24)
+        playPauseButton?.contentDescription = if (isPlaying) "Duraklat" else "Oynat"
         adapter?.notifyDataSetChanged()
     }
 
@@ -273,7 +323,7 @@ class RadioController(
     }
 
     private inner class StationAdapter : RecyclerView.Adapter<StationAdapter.VH>() {
-        inner class VH(val row: LinearLayout, val idx: TextView, val name: TextView, val fav: TextView) :
+        inner class VH(val row: LinearLayout, val idx: TextView, val icon: ImageView, val name: TextView, val fav: ImageButton) :
             RecyclerView.ViewHolder(row)
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
@@ -284,13 +334,26 @@ class RadioController(
                 layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             }
             val idx = TextView(context).apply { textSize = 11f; setPadding(0, 0, UiFactory.dp(context, 6f), 0) }
+            val icon = ImageView(context).apply {
+                layoutParams = LinearLayout.LayoutParams(UiFactory.dp(context, 20f), UiFactory.dp(context, 20f)).apply {
+                    marginEnd = UiFactory.dp(context, 7f)
+                }
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                setImageResource(com.kaptur.kokpit.R.drawable.ic_radio_24)
+            }
             val name = TextView(context).apply {
                 textSize = 12.5f; typeface = Typeface.DEFAULT_BOLD; maxLines = 1
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
-            val fav = TextView(context).apply { textSize = 15f; setPadding(UiFactory.dp(context, 6f), 0, UiFactory.dp(context, 2f), 0) }
-            row.addView(idx); row.addView(name); row.addView(fav)
-            return VH(row, idx, name, fav)
+            val fav = UiFactory.mediaIconButton(
+                context,
+                com.kaptur.kokpit.R.drawable.ic_favorite_border_24,
+                currentTheme,
+                "Favoriye ekle",
+                34f
+            ) {}
+            row.addView(idx); row.addView(icon); row.addView(name); row.addView(fav)
+            return VH(row, idx, icon, name, fav)
         }
 
         override fun getItemCount(): Int = filtered.size
@@ -303,8 +366,10 @@ class RadioController(
             holder.idx.setTextColor(if (active) currentTheme.accentSecondary else currentTheme.textSecondary)
             holder.name.text = st.name
             holder.name.setTextColor(if (active) currentTheme.accentSecondary else currentTheme.textPrimary)
-            holder.fav.text = if (isFav) "★" else "☆"
-            holder.fav.setTextColor(if (isFav) currentTheme.accent else currentTheme.textSecondary)
+            holder.icon.imageTintList = ColorStateList.valueOf(if (active) currentTheme.accentBright else currentTheme.accent)
+            holder.fav.setImageResource(if (isFav) com.kaptur.kokpit.R.drawable.ic_favorite_24 else com.kaptur.kokpit.R.drawable.ic_favorite_border_24)
+            holder.fav.imageTintList = ColorStateList.valueOf(if (isFav) currentTheme.accent else currentTheme.textSecondary)
+            holder.fav.contentDescription = if (isFav) "Favorilerden çıkar" else "Favoriye ekle"
             holder.row.background = if (active) {
                 UiFactory.glassCardBg(context, currentTheme.accentSoft, currentTheme.accentSecondary, 14f, 1.2f)
             } else null

@@ -150,6 +150,22 @@ object UiFactory {
         setOnClickListener { onClick() }
     }
 
+    fun mediaPillButton(
+        ctx: Context,
+        iconRes: Int,
+        label: String,
+        theme: ThemePalette,
+        highlighted: Boolean = false,
+        onClick: () -> Unit
+    ): TextView = pillButton(ctx, label, theme, highlighted, onClick).apply {
+        val icon = ctx.getDrawable(iconRes)?.mutate()?.apply {
+            setTint(if (highlighted) Color.BLACK else theme.accentBright)
+        }
+        compoundDrawablePadding = dp(ctx, 4f)
+        setCompoundDrawablesRelativeWithIntrinsicBounds(icon, null, null, null)
+        contentDescription = label
+    }
+
     fun roundIconBtn(
         ctx: Context,
         emoji: String,
