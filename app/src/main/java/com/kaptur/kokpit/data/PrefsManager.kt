@@ -333,8 +333,19 @@ class PrefsManager(context: Context) {
         set(value) = prefs.edit().putInt("spectrum_style", value).apply()
 
     var navigationSpectrumStyle: Int
-        get() = prefs.getInt("navigation_spectrum_style", 15)
-        set(value) = prefs.edit().putInt("navigation_spectrum_style", value).apply()
+        get() {
+            if (prefs.getInt("navigation_spectrum_design_version", 0) < 1) {
+                prefs.edit()
+                    .putInt("navigation_spectrum_style", 15)
+                    .putInt("navigation_spectrum_design_version", 1)
+                    .apply()
+            }
+            return prefs.getInt("navigation_spectrum_style", 15)
+        }
+        set(value) = prefs.edit()
+            .putInt("navigation_spectrum_style", value)
+            .putInt("navigation_spectrum_design_version", 1)
+            .apply()
 
     var mediaSpectrumStyle: Int
         get() {

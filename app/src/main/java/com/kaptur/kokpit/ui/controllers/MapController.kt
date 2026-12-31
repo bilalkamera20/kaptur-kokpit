@@ -367,11 +367,20 @@ class MapController(
             ).apply { setMargins(0, UiFactory.dp(context, 72f), UiFactory.dp(context, 8f), 0) }
         }
         val spectrum = SpectrumView(context).apply {
-            visualizerStyle = SpectrumView.STYLE_WINAMP_BARS
+            visualizerStyle = prefs.navigationSpectrumStyle
             primaryColor = theme.accentBright
             secondaryColor = theme.accentSecondary
-            alpha = 0.76f
+            alpha = 0.86f
+            contentDescription = "Navigasyon spektrumu: ${SpectrumView.styleName(visualizerStyle)}. Stili değiştirmek için dokunun"
+            isClickable = true
+            isFocusable = true
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            setOnClickListener {
+                val nextName = cycleStyle()
+                prefs.navigationSpectrumStyle = visualizerStyle
+                contentDescription = "Navigasyon spektrumu: $nextName. Stili değiştirmek için dokunun"
+                Toast.makeText(context, "Navigasyon spektrumu: $nextName", Toast.LENGTH_SHORT).show()
+            }
         }
         spectrumPanel.addView(spectrum)
         mapSpectrum = spectrum
@@ -379,7 +388,7 @@ class MapController(
         root.addView(spectrumPanel)
 
         // Subdued analog speedometer at lower-right, clear of the map's bottom controls.
-        val dialSizeDp = (screenWidthDp * 0.32f).coerceIn(118f, 148f)
+        val dialSizeDp = (screenWidthDp * 0.38f).coerceIn(136f, 176f)
         val dial = com.kaptur.kokpit.ui.views.SpeedometerView(context).apply {
             style = com.kaptur.kokpit.ui.views.SpeedometerView.STYLE_ARC
             accentColor = theme.accent
