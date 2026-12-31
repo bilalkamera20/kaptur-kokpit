@@ -612,12 +612,39 @@ class MainActivity : AppCompatActivity() {
         dashboardCtrl.refreshLayout()
 
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val effectiveMode = when (prefs.layoutMode) {
+        val effectiveMode = if (currentTheme.id == "electric_blue") "neon" else when (prefs.layoutMode) {
             "auto" -> "side"
             else -> prefs.layoutMode
         }
 
         when (effectiveMode) {
+            "neon" -> {
+                // New electric-blue cockpit: live media + navigation above compact app tiles.
+                bodyContainer.orientation = LinearLayout.VERTICAL
+                val heroRow = LinearLayout(this).apply {
+                    orientation = if (isLandscape) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.70f
+                    )
+                }
+                if (isLandscape) {
+                    heroRow.addView(stage, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.59f).apply {
+                        marginEnd = UiFactory.dp(this@MainActivity, 5f)
+                    })
+                    heroRow.addView(mp, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.41f))
+                } else {
+                    heroRow.addView(stage, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.58f).apply {
+                        bottomMargin = UiFactory.dp(this@MainActivity, 5f)
+                    })
+                    heroRow.addView(mp, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.42f))
+                }
+                bodyContainer.addView(heroRow)
+                bodyContainer.addView(cards, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.30f
+                ).apply {
+                    topMargin = UiFactory.dp(this@MainActivity, 4f)
+                })
+            }
             "kokpit" -> {
                 // BMW Live / M Kokpit curved dual-gauge cluster surrounding live TV/Radio/Map!
                 bodyContainer.orientation = LinearLayout.VERTICAL
