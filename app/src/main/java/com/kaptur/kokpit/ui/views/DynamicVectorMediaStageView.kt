@@ -19,9 +19,7 @@ import android.view.MotionEvent
 import android.view.View
 import com.kaptur.kokpit.data.ThemePalette
 import com.kaptur.kokpit.data.Themes
-import com.kaptur.kokpit.service.RealAudioAnalyzer
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -88,7 +86,6 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
     private var hudVisible = true
     private var revealOnlyGesture = false
     private var homeBitmap: Bitmap? = null
-    private val smoothBars = FloatArray(38) { 0.14f }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val s = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val txt = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -101,7 +98,6 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
         override fun run() {
             if (!isAttachedToWindow) return
             animPhase += if (isPlaying) 0.095f else 0.032f
-            stepEqualizer()
             invalidate()
             postDelayed(this, 33L)
         }
@@ -150,23 +146,6 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
         removeCallbacks(ticker)
         removeCallbacks(hideHud)
         super.onDetachedFromWindow()
-    }
-
-    private fun stepEqualizer() {
-        val pcmLive = RealAudioAnalyzer.hasRecentPcm() && isPlaying
-        val bands = RealAudioAnalyzer.fftBands
-        for (i in smoothBars.indices) {
-            val target = if (pcmLive) {
-                val bi = ((i * bands.size) / smoothBars.size).coerceIn(0, bands.lastIndex)
-                (bands[bi] * 1.15f).coerceIn(0.08f, 1f)
-            } else {
-                val norm = i.toFloat() / (smoothBars.size - 1)
-                val centerWeight = sin(norm * PI).toFloat()
-                val wave = 0.25f + 0.55f * abs(sin(animPhase * (1.2 + (i % 5) * 0.18) + i * 0.42)).toFloat()
-                (0.08f + centerWeight * wave * (if (isPlaying) 0.85f else 0.55f)).coerceIn(0.08f, 0.96f)
-            }
-            smoothBars[i] = smoothBars[i] * 0.65f + target * 0.35f
-        }
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -398,22 +377,15 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
     }
 
     private fun drawLandscapeHud(c: Canvas, w: Float, h: Float, t: ThemePalette) {
-        // Persistent, low-opacity spectrum at the upper right of the same photo surface.
-        val eqLeft = w * 0.58f
-        val eqRight = w * 0.97f
-        val eqCy = h * 0.18f
-        val eqMaxH = h * 0.075f
-        drawEqualizerBars(c, eqLeft, eqRight, eqCy, eqMaxH, mirror = false, t = t)
+        txt.textAlign = Paint.Align.RIGHT
+        txt.typeface = Typeface.DEFAULT_BOLD
+        txt.color = Color.WHITE
+        txt.textSize = (h * 0.075f).coerceIn(17f, 28f)
+        txt.setShadowLayer(3f, 0f, 1f, Color.BLACK)
+        c.drawText(radioLabel.take(28), w * 0.97f, h * 0.34f, txt)
+        txt.clearShadowLayer()
 
         if (hudVisible) {
-            txt.textAlign = Paint.Align.RIGHT
-            txt.typeface = Typeface.DEFAULT_BOLD
-            txt.color = Color.WHITE
-            txt.textSize = (h * 0.075f).coerceIn(17f, 28f)
-            txt.setShadowLayer(3f, 0f, 1f, Color.BLACK)
-            c.drawText(radioLabel.take(28), eqRight, h * 0.34f, txt)
-            txt.clearShadowLayer()
-
             // Larger Prev | Pause/Play | Next controls, centered along the bottom edge.
             val btnY = h * 0.905f
             val btnGap = w * 0.09f
@@ -423,52 +395,19 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
     }
 
     private fun drawPortraitHud(c: Canvas, w: Float, h: Float, t: ThemePalette) {
-        // Larger, translucent top-right spectrum with no panel or border over the photo.
-        val eqLeft = w * 0.54f
-        val eqRight = w * 0.98f
-        val eqCy = h * 0.17f
-        val eqMaxH = h * 0.085f
-        drawEqualizerBars(c, eqLeft, eqRight, eqCy, eqMaxH, mirror = false, t = t)
+        txt.textAlign = Paint.Align.RIGHT
+        txt.typeface = Typeface.DEFAULT_BOLD
+        txt.color = Color.WHITE
+        txt.textSize = (h * 0.068f).coerceIn(16f, 25f)
+        txt.setShadowLayer(3f, 0f, 1f, Color.BLACK)
+        c.drawText(radioLabel.take(24), w * 0.98f, h * 0.32f, txt)
+        txt.clearShadowLayer()
 
         if (hudVisible) {
-            txt.textAlign = Paint.Align.RIGHT
-            txt.typeface = Typeface.DEFAULT_BOLD
-            txt.color = Color.WHITE
-            txt.textSize = (h * 0.068f).coerceIn(16f, 25f)
-            txt.setShadowLayer(3f, 0f, 1f, Color.BLACK)
-            c.drawText(radioLabel.take(24), eqRight, h * 0.32f, txt)
-            txt.clearShadowLayer()
-
             // Larger transport controls centered at the bottom.
             val btnR = (h * 0.07f).coerceIn(18f, 27f)
             drawTransportControls(c, w * 0.5f, h * 0.92f, w * 0.12f, btnR, t)
         }
-    }
-
-    private fun drawEqualizerBars(c: Canvas, left: Float, right: Float, baseY: Float, maxH: Float, mirror: Boolean, t: ThemePalette) {
-        val count = 24
-        val step = (right - left) / count
-        val bw = (step * 0.48f).coerceAtLeast(2f)
-        for (i in 0 until count) {
-            val sampleIndex = (i * (smoothBars.size - 1) / (count - 1)).coerceIn(0, smoothBars.lastIndex)
-            val amp = smoothBars[sampleIndex]
-            val bx = left + i * step + (step - bw) * 0.5f
-            val bh = (maxH * amp).coerceAtLeast(3f)
-            if (mirror) {
-                p.shader = LinearGradient(
-                    bx, baseY - bh, bx, baseY + bh,
-                    UiFactory.withAlpha(t.accentBright, 138), UiFactory.withAlpha(t.accent, 92), Shader.TileMode.CLAMP
-                )
-                c.drawRoundRect(bx, baseY - bh, bx + bw, baseY + bh, 2f, 2f, p)
-            } else {
-                p.shader = LinearGradient(
-                    bx, baseY - bh, bx, baseY,
-                    UiFactory.withAlpha(t.accentBright, 145), UiFactory.withAlpha(t.accent, 94), Shader.TileMode.CLAMP
-                )
-                c.drawRoundRect(bx, baseY - bh, bx + bw, baseY, 2f, 2f, p)
-            }
-        }
-        p.shader = null
     }
 
     private fun drawFlowingWaves(c: Canvas, w: Float, h: Float, t: ThemePalette, isPortrait: Boolean) {

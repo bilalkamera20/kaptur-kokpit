@@ -97,6 +97,8 @@ class DashboardController(
 
     private var miniSpeedView: SpeedometerView? = null
     private var heroSpectrumView: SpectrumView? = null
+    private var heroSpectrumMode: String? = null
+    private var homeImageSpectrumView: SpectrumView? = null
     private var heroPlayerView: PlayerView? = null
     private var heroMediaLabel: TextView? = null
     private var homeInlineTitle: TextView? = null
@@ -396,6 +398,24 @@ class DashboardController(
         vectorMediaStage = vStage
         frame.addView(vStage)
 
+        val photoSpectrum = SpectrumView(context).apply {
+            visualizerStyle = prefs.spectrumStyle
+            primaryColor = theme.accentBright
+            secondaryColor = theme.accent
+            layoutParams = FrameLayout.LayoutParams(
+                UiFactory.dp(context, 200f),
+                UiFactory.dp(context, 58f),
+                Gravity.TOP or Gravity.END
+            ).apply {
+                setMargins(0, UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), 0)
+            }
+            alpha = 0.68f
+            contentDescription = "Canlı ses spektrumu"
+        }
+        homeImageSpectrumView = photoSpectrum
+        bindHomeSpectrumSource(photoSpectrum, activeHeroTab, getPlaybackService())
+        frame.addView(photoSpectrum)
+
         val liveBox = FrameLayout(context).apply {
             visibility = View.GONE
             layoutParams = FrameLayout.LayoutParams(
@@ -462,7 +482,28 @@ class DashboardController(
     fun refreshHomeMediaMode() {
         val mode = prefs.lastHomeMediaMode
         activeHeroTab = mode
-        if (mode != "vector") renderInlineMode(mode) else syncVectorHeroState()
+        renderInlineMode(mode)
+    }
+
+    private fun bindHomeSpectrumSource(view: SpectrumView?, requestedMode: String, svc: PlaybackService?) {
+        if (view == null) return
+        val sourceMode = if (requestedMode == "vector") {
+            when {
+                svc?.currentIsRadio == true -> "radio"
+                svc?.currentUrl?.isNotBlank() == true -> "media"
+                else -> "vector"
+            }
+        } else requestedMode
+        val matchesActiveSource = svc?.let {
+            it.currentUrl.isNotBlank() && when (sourceMode) {
+                "radio" -> it.currentIsRadio
+                "tv", "media" -> !it.currentIsRadio
+                else -> false
+            }
+        } == true
+        view.useRealPcm = matchesActiveSource
+        view.attachAudioSession(if (matchesActiveSource) svc!!.exoPlayer.audioSessionId else 0)
+        view.isAnimating = true
     }
 
     private fun renderInlineMode(mode: String) {
@@ -471,7 +512,10 @@ class DashboardController(
         liveBox.removeAllViews()
         heroPlayerView = null
         heroSpectrumView = null
+        heroSpectrumMode = null
         homeInlineTitle = null
+        homeImageSpectrumView?.visibility = if (mode == "vector" || mode == "radio") View.VISIBLE else View.GONE
+        bindHomeSpectrumSource(homeImageSpectrumView, mode, getPlaybackService())
 
         if (mode == "vector" || mode == "radio") {
             liveBox.visibility = View.GONE
@@ -517,10 +561,7 @@ class DashboardController(
                     visualizerStyle = prefs.spectrumStyle
                     primaryColor = currentTheme.accentBright
                     secondaryColor = currentTheme.accent
-                    val radioSource = svc?.let { it.currentIsRadio && it.currentUrl.isNotBlank() } == true
-                    useRealPcm = radioSource
-                    attachAudioSession(if (radioSource) svc!!.exoPlayer.audioSessionId else 0)
-                    isAnimating = svc?.exoPlayer?.isPlaying == true
+                    bindHomeSpectrumSource(this, mode, svc)
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
                     setOnClickListener {
                         cycleStyle()
@@ -528,6 +569,7 @@ class DashboardController(
                     }
                 }
                 heroSpectrumView = spec
+                heroSpectrumMode = mode
                 wrap.addView(spec)
                 liveBox.addView(wrap)
             }
@@ -668,12 +710,7 @@ class DashboardController(
             visualizerStyle = prefs.spectrumStyle
             primaryColor = currentTheme.accentBright
             secondaryColor = currentTheme.accent
-            val svc = getPlaybackService()
-            val matchingSource = !isWeb && (mode == "tv" || mode == "media") &&
-                svc?.let { !it.currentIsRadio && it.currentUrl.isNotBlank() } == true
-            useRealPcm = matchingSource
-            attachAudioSession(if (matchingSource) svc!!.exoPlayer.audioSessionId else 0)
-            isAnimating = true
+            bindHomeSpectrumSource(this, mode, getPlaybackService())
             alpha = 0.68f
             layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 200f), UiFactory.dp(context, 58f), Gravity.TOP or Gravity.END).apply {
                 setMargins(0, UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), 0)
@@ -681,6 +718,7 @@ class DashboardController(
             contentDescription = "Canlı ses spektrumu"
         }
         heroSpectrumView = spectrum
+        heroSpectrumMode = mode
         panel.addView(spectrum)
         val titleLabel = TextView(context).apply {
             text = title
@@ -697,12 +735,9 @@ class DashboardController(
             }
         }
         homeInlineTitle = titleLabel
-        val homeHud = FrameLayout(context).apply {
-            tag = "home_media_controls"
-            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
-        }
-        homeHud.addView(titleLabel)
+        panel.addView(titleLabel)
         val controlsDock = FrameLayout(context).apply {
+            tag = "home_media_controls"
             layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
         }
         val transport = LinearLayout(context).apply {
@@ -801,8 +836,7 @@ class DashboardController(
                 controlHitZones.add(actions)
             }
         }
-        homeHud.addView(controlsDock)
-        panel.addView(homeHud)
+        panel.addView(controlsDock)
         spectrum.bringToFront()
         return panel
     }
@@ -1220,6 +1254,11 @@ class DashboardController(
                 ?: if (activeHeroTab == "radio") "Radyo" else ""
             vStage.radioFreq = ""
         }
+        homeImageSpectrumView?.apply {
+            visualizerStyle = prefs.spectrumStyle
+            primaryColor = currentTheme.accentBright
+            secondaryColor = currentTheme.accent
+        }
     }
 
     // =========================================================================
@@ -1306,6 +1345,7 @@ class DashboardController(
         tabs.removeAllViews()
         content.removeAllViews()
         heroSpectrumView = null
+        heroSpectrumMode = null
         heroPlayerView = null
         heroMediaLabel = null
 
@@ -1385,16 +1425,17 @@ class DashboardController(
                     visualizerStyle = prefs.spectrumStyle
                     primaryColor = currentTheme.accentBright
                     secondaryColor = currentTheme.accent
-                    if (svc != null) attachAudioSession(svc.exoPlayer.audioSessionId)
-                    isAnimating = svc != null && svc.exoPlayer.isPlaying && svc.currentIsRadio
+                    bindHomeSpectrumSource(this, activeHeroTab, svc)
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
                     setOnClickListener {
                         val nextName = cycleStyle()
                         prefs.spectrumStyle = visualizerStyle
+                        homeImageSpectrumView?.visualizerStyle = visualizerStyle
                         heroMediaLabel?.text = "$nextName (Dokun Değiştir)"
                     }
                 }
                 heroSpectrumView = spec
+                heroSpectrumMode = activeHeroTab
                 wrap.addView(spec)
                 content.addView(wrap)
             }
@@ -1515,7 +1556,7 @@ class DashboardController(
         currentPlayingTitle = title
         currentPlayingSub = subtitle
         currentIsPlaying = isPlaying
-        heroSpectrumView?.isAnimating = isPlaying || activeHeroTab == "tv" || activeHeroTab == "media" || activeHeroTab == "youtube" || activeHeroTab == "ym"
+        heroSpectrumView?.isAnimating = true
         if (title.isNotBlank() && activeHeroTab != "youtube" && activeHeroTab != "ym") {
             heroMediaLabel?.text = if (subtitle.isNotBlank()) "$title • $subtitle" else title
             homeInlineTitle?.text = title
@@ -1524,17 +1565,8 @@ class DashboardController(
         if ((activeHeroTab == "tv" || activeHeroTab == "media") && isVideo && svc != null && heroPlayerView != null) {
             if (heroPlayerView?.player != svc.exoPlayer) heroPlayerView?.player = svc.exoPlayer
         }
-        if (heroSpectrumView != null) {
-            val matchingSource = svc?.let {
-                it.currentUrl.isNotBlank() && when (activeHeroTab) {
-                    "radio" -> it.currentIsRadio
-                    "tv", "media" -> !it.currentIsRadio
-                    else -> false
-                }
-            } == true
-            heroSpectrumView?.useRealPcm = matchingSource
-            heroSpectrumView?.attachAudioSession(if (matchingSource) svc!!.exoPlayer.audioSessionId else 0)
-        }
+        bindHomeSpectrumSource(heroSpectrumView, heroSpectrumMode ?: activeHeroTab, svc)
+        bindHomeSpectrumSource(homeImageSpectrumView, activeHeroTab, svc)
         syncVectorHeroState()
     }
 
