@@ -403,8 +403,8 @@ class DashboardController(
             primaryColor = theme.accentBright
             secondaryColor = theme.accent
             layoutParams = FrameLayout.LayoutParams(
-                UiFactory.dp(context, 80f),
-                UiFactory.dp(context, 30f),
+                UiFactory.dp(context, 88f),
+                UiFactory.dp(context, 32f),
                 Gravity.TOP or Gravity.END
             ).apply {
                 setMargins(0, UiFactory.dp(context, 22f), UiFactory.dp(context, 7f), 0)
@@ -426,7 +426,7 @@ class DashboardController(
             setPadding(0, 0, UiFactory.dp(context, 7f), 0)
             setShadowLayer(UiFactory.dp(context, 3f).toFloat(), 0f, UiFactory.dp(context, 1f).toFloat(), Color.BLACK)
             layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 142f), UiFactory.dp(context, 26f), Gravity.TOP or Gravity.END).apply {
-                setMargins(0, UiFactory.dp(context, 54f), UiFactory.dp(context, 7f), 0)
+                setMargins(0, UiFactory.dp(context, 56f), UiFactory.dp(context, 7f), 0)
             }
         }
         homeImageTitle = imageTitle
@@ -605,7 +605,7 @@ class DashboardController(
                     primaryColor = currentTheme.accentBright
                     secondaryColor = currentTheme.accent
                     bindHomeSpectrumSource(this, mode, svc)
-                    layoutParams = LinearLayout.LayoutParams(UiFactory.dp(context, 80f), UiFactory.dp(context, 30f)).apply {
+                    layoutParams = LinearLayout.LayoutParams(UiFactory.dp(context, 88f), UiFactory.dp(context, 32f)).apply {
                         gravity = Gravity.END
                     }
                     alpha = 0.56f
@@ -754,7 +754,7 @@ class DashboardController(
             secondaryColor = currentTheme.accent
             bindHomeSpectrumSource(this, mode, getPlaybackService())
             alpha = 0.92f
-            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 80f), UiFactory.dp(context, 30f), Gravity.TOP or Gravity.END).apply {
+            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 88f), UiFactory.dp(context, 32f), Gravity.TOP or Gravity.END).apply {
                 setMargins(0, UiFactory.dp(context, 22f), UiFactory.dp(context, 7f), 0)
             }
             setFixedHomeMediaSpectrum(this)
@@ -773,7 +773,7 @@ class DashboardController(
             setPadding(0, UiFactory.dp(context, 2f), UiFactory.dp(context, 6f), UiFactory.dp(context, 2f))
             setShadowLayer(UiFactory.dp(context, 3f).toFloat(), 0f, UiFactory.dp(context, 1f).toFloat(), Color.BLACK)
             layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 142f), UiFactory.dp(context, 26f), Gravity.TOP or Gravity.END).apply {
-                setMargins(0, UiFactory.dp(context, 54f), UiFactory.dp(context, 7f), 0)
+                setMargins(0, UiFactory.dp(context, 56f), UiFactory.dp(context, 7f), 0)
             }
         }
         homeInlineTitle = titleLabel
@@ -907,6 +907,28 @@ class DashboardController(
             )
             setOnClickListener { if (!cockpitEditMode) onOpenScreen(AppScreen.MAP) }
         })
+        val navSpectrum = SpectrumView(context).apply {
+            primaryColor = theme.accentBright
+            secondaryColor = theme.accent
+            visualizerStyle = prefs.navigationSpectrumStyle
+            alpha = 0.76f
+            contentDescription = "Navigasyon spektrumu: ${SpectrumView.styleName(visualizerStyle)}. Stili değiştirmek için dokunun"
+            isClickable = true
+            isFocusable = true
+            layoutParams = FrameLayout.LayoutParams(
+                UiFactory.dp(context, 108f),
+                UiFactory.dp(context, 34f),
+                Gravity.TOP or Gravity.END
+            ).apply { setMargins(0, UiFactory.dp(context, 8f), UiFactory.dp(context, 8f), 0) }
+        }
+        bindHomeSpectrumSource(navSpectrum, activeHeroTab, getPlaybackService())
+        navSpectrum.setOnClickListener {
+            val nextName = navSpectrum.cycleStyle()
+            prefs.navigationSpectrumStyle = navSpectrum.visualizerStyle
+            navSpectrum.contentDescription = "Navigasyon spektrumu: $nextName. Stili değiştirmek için dokunun"
+            Toast.makeText(context, "Navigasyon spektrumu: $nextName", Toast.LENGTH_SHORT).show()
+        }
+        frame.addView(navSpectrum)
         return frame
     }
 
@@ -1468,7 +1490,7 @@ class DashboardController(
                     primaryColor = currentTheme.accentBright
                     secondaryColor = currentTheme.accent
                     bindHomeSpectrumSource(this, activeHeroTab, svc)
-                    layoutParams = LinearLayout.LayoutParams(UiFactory.dp(context, 80f), UiFactory.dp(context, 30f))
+                    layoutParams = LinearLayout.LayoutParams(UiFactory.dp(context, 88f), UiFactory.dp(context, 32f))
                     alpha = 0.56f
                     setFixedHomeMediaSpectrum(this)
                 }
@@ -1701,9 +1723,14 @@ class DashboardController(
                     accentBrightColor = t.accentBright
                     secondaryColor = t.accentSecondary
                     trackColor = t.gaugeTrack
+                    labelColor = t.textPrimary
+                    unitColor = t.textSecondary
+                    watermarkMode = true
                     speedKmh = currentSpeed; compass = currentCompass
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
                 }
+                val dialPad = UiFactory.dp(context, 2f)
+                box.setPadding(dialPad, dialPad, dialPad, dialPad)
                 miniSpeedView = sv; box.addView(sv)
             }
             else -> {

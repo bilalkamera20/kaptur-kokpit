@@ -64,6 +64,24 @@ class SpeedometerView @JvmOverloads constructor(
             invalidate()
         }
 
+    var labelColor: Int = Color.parseColor("#F5EBE0")
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    var unitColor: Int = Color.parseColor("#D4B89B")
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    var watermarkMode: Boolean = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
     var style: Int = STYLE_ARC
         set(value) {
             field = value
@@ -117,19 +135,27 @@ class SpeedometerView @JvmOverloads constructor(
         if (size < 20f) return
         val cx = w / 2f
         val cy = h / 2f
-        val outerR = size * 0.47f
+        val outerR = size * 0.485f
 
-        // Deep brushed metallic dish backdrop
+        // Theme-tinted transparent face when the dial is used as a watermark.
         fillPaint.shader = RadialGradient(
             cx, cy, outerR,
             intArrayOf(
-                UiFactory.blend(Color.parseColor("#180E08"), accentColor, 0.22f),
-                Color.parseColor("#EE0A0604")
+                if (watermarkMode) UiFactory.withAlpha(accentColor, 34)
+                else UiFactory.blend(Color.parseColor("#180E08"), accentColor, 0.22f),
+                if (watermarkMode) UiFactory.withAlpha(accentColor, 6) else Color.parseColor("#EE0A0604")
             ),
             floatArrayOf(0f, 1f), Shader.TileMode.CLAMP
         )
         canvas.drawCircle(cx, cy, outerR, fillPaint)
         fillPaint.shader = null
+
+        if (watermarkMode) {
+            labelPaint.textAlign = Paint.Align.CENTER
+            labelPaint.textSize = (size * 0.09f).coerceAtLeast(8f)
+            labelPaint.color = UiFactory.withAlpha(accentBrightColor, 34)
+            canvas.drawText("KAPTUR", cx, cy - size * 0.17f, labelPaint)
+        }
 
         // Outer luminous bezel rings
         bgArcPaint.shader = LinearGradient(
@@ -137,7 +163,7 @@ class SpeedometerView @JvmOverloads constructor(
             accentBrightColor, accentColor, Shader.TileMode.CLAMP
         )
         bgArcPaint.strokeWidth = (size * 0.022f).coerceAtLeast(2f)
-        bgArcPaint.alpha = 225
+        bgArcPaint.alpha = if (watermarkMode) 150 else 225
         canvas.drawCircle(cx, cy, outerR - bgArcPaint.strokeWidth, bgArcPaint)
         bgArcPaint.shader = null
 
@@ -147,9 +173,9 @@ class SpeedometerView @JvmOverloads constructor(
 
         // Speed arc track (135° to 405°)
         val stroke = (size * 0.045f).coerceAtLeast(3f)
-        val radius = size * 0.39f
+        val radius = size * 0.405f
         val oval = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
-        bgArcPaint.color = UiFactory.withAlpha(trackColor, 200)
+        bgArcPaint.color = UiFactory.withAlpha(trackColor, if (watermarkMode) 105 else 200)
         bgArcPaint.strokeWidth = stroke
         canvas.drawArc(oval, 135f, 270f, false, bgArcPaint)
 
@@ -161,8 +187,10 @@ class SpeedometerView @JvmOverloads constructor(
             accentColor, if (speedKmh >= 195f) Color.parseColor("#EF4444") else accentBrightColor,
             Shader.TileMode.CLAMP
         )
+        fgArcPaint.alpha = if (watermarkMode) 220 else 255
         canvas.drawArc(oval, 135f, sweep.coerceAtLeast(4f), false, fgArcPaint)
         fgArcPaint.shader = null
+        fgArcPaint.alpha = 255
 
         // Ticks every 10 km/s, major every 40 km/s (0, 40, 80, 120, 160, 200, 240)
         labelPaint.textSize = (size * 0.072f).coerceIn(8f, 18f)
@@ -185,6 +213,7 @@ class SpeedometerView @JvmOverloads constructor(
                 isMajor -> Color.parseColor("#F5E6D3")
                 else -> Color.parseColor("#88F5E6D3")
             }
+            if (watermarkMode) tickPaint.color = UiFactory.withAlpha(tickPaint.color, 210)
             canvas.drawLine(
                 cx + (r1 * cos(rad)).toFloat(), cy + (r1 * sin(rad)).toFloat(),
                 cx + (r2 * cos(rad)).toFloat(), cy + (r2 * sin(rad)).toFloat(),
@@ -192,7 +221,10 @@ class SpeedometerView @JvmOverloads constructor(
             )
             if (isMajor && size >= 110f) {
                 val rl = radius - size * 0.105f
-                labelPaint.color = if (isRed) Color.parseColor("#FF7A7A") else Color.parseColor("#F8EFE6")
+                labelPaint.color = UiFactory.withAlpha(
+                    if (isRed) Color.parseColor("#FF7A7A") else labelColor,
+                    if (watermarkMode) 215 else 255
+                )
                 canvas.drawText(
                     v.toString(),
                     cx + (rl * cos(rad)).toFloat(),
@@ -204,15 +236,15 @@ class SpeedometerView @JvmOverloads constructor(
 
         // Inner dark ring around digital center
         val innerR = radius * 0.56f
-        fillPaint.color = Color.parseColor("#B0080503")
+        fillPaint.color = if (watermarkMode) UiFactory.withAlpha(accentColor, 36) else Color.parseColor("#B0080503")
         canvas.drawCircle(cx, cy, innerR, fillPaint)
         bgArcPaint.strokeWidth = 1.6f
-        bgArcPaint.color = UiFactory.withAlpha(accentColor, 140)
+        bgArcPaint.color = UiFactory.withAlpha(accentColor, if (watermarkMode) 90 else 140)
         canvas.drawCircle(cx, cy, innerR, bgArcPaint)
 
         // Needle glowing pointer
         val nAngle = Math.toRadians(135.0 + frac * 270.0)
-        needlePaint.color = accentBrightColor
+        needlePaint.color = UiFactory.withAlpha(accentBrightColor, if (watermarkMode) 230 else 255)
         needlePaint.strokeWidth = (size * 0.022f).coerceAtLeast(2.2f)
         val nr1 = innerR * 0.96f
         val nr2 = radius + stroke * 0.3f
@@ -224,10 +256,10 @@ class SpeedometerView @JvmOverloads constructor(
 
         // Digital readout center
         speedTextPaint.textSize = (size * 0.25f).coerceIn(14f, 54f)
-        speedTextPaint.color = accentBrightColor
+        speedTextPaint.color = UiFactory.withAlpha(accentBrightColor, if (watermarkMode) 230 else 255)
         canvas.drawText(speedKmh.toInt().toString(), cx, cy + size * 0.06f, speedTextPaint)
         unitPaint.textSize = (size * 0.075f).coerceIn(7f, 16f)
-        unitPaint.color = Color.parseColor("#EDE0D2")
+        unitPaint.color = UiFactory.withAlpha(unitColor, if (watermarkMode) 220 else 255)
         canvas.drawText("km/s", cx, cy + size * 0.16f, unitPaint)
     }
 
@@ -341,7 +373,7 @@ class SpeedometerView @JvmOverloads constructor(
         // Active speed indicator marker
         if (speedKmh > 0f) {
             val markerX = barLeft + (speedKmh / 240f) * (barRight - barLeft)
-            needlePaint.color = accentBrightColor
+        needlePaint.color = UiFactory.withAlpha(accentBrightColor, if (watermarkMode) 230 else 255)
             needlePaint.strokeWidth = 3f
             canvas.drawLine(markerX, barTop - 3f, markerX, barBot + 3f, needlePaint)
         }

@@ -332,6 +332,10 @@ class PrefsManager(context: Context) {
         get() = prefs.getInt("spectrum_style", 16)
         set(value) = prefs.edit().putInt("spectrum_style", value).apply()
 
+    var navigationSpectrumStyle: Int
+        get() = prefs.getInt("navigation_spectrum_style", 15)
+        set(value) = prefs.edit().putInt("navigation_spectrum_style", value).apply()
+
     var mediaSpectrumStyle: Int
         get() {
             if (prefs.getInt("media_spectrum_design_version", 0) < 1) {
