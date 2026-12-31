@@ -329,7 +329,7 @@ class PrefsManager(context: Context) {
     }
 
     var spectrumStyle: Int
-        get() = prefs.getInt("spectrum_style", 0)
+        get() = prefs.getInt("spectrum_style", 16)
         set(value) = prefs.edit().putInt("spectrum_style", value).apply()
 
     var mediaSpectrumStyle: Int

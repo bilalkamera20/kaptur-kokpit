@@ -21,6 +21,7 @@ import com.kaptur.kokpit.R
 import com.kaptur.kokpit.data.ThemePalette
 import com.kaptur.kokpit.data.Themes
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -256,7 +257,7 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
         p.shader = null
 
         // 4. Flowing decorative harmonic wave lines behind speedometer
-        drawFlowingWaves(canvas, w, h, t, isPortraitCard)
+        drawRadioEqualizer(canvas, w, h, isPortraitCard)
 
         // 5. A selected photo becomes the full-stage media background; playback HUD is drawn above it.
         val photo = homeBitmap
@@ -400,13 +401,7 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
     }
 
     private fun drawLandscapeHud(c: Canvas, w: Float, h: Float, t: ThemePalette) {
-        txt.textAlign = Paint.Align.RIGHT
-        txt.typeface = Typeface.DEFAULT_BOLD
-        txt.color = Color.WHITE
-        txt.textSize = UiFactory.dp(context, 14f).toFloat()
-        txt.setShadowLayer(3f, 0f, 1f, Color.BLACK)
-        c.drawText(radioLabel.take(28), w - UiFactory.dp(context, 8f), UiFactory.dp(context, 72f).toFloat(), txt)
-        txt.clearShadowLayer()
+        if (homeBitmap == null) drawRadioTitle(c, w, 72f, 28)
 
         if (hudVisible) {
             // Larger Prev | Pause/Play | Next controls, centered along the bottom edge.
@@ -418,13 +413,7 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
     }
 
     private fun drawPortraitHud(c: Canvas, w: Float, h: Float, t: ThemePalette) {
-        txt.textAlign = Paint.Align.RIGHT
-        txt.typeface = Typeface.DEFAULT_BOLD
-        txt.color = Color.WHITE
-        txt.textSize = UiFactory.dp(context, 14f).toFloat()
-        txt.setShadowLayer(3f, 0f, 1f, Color.BLACK)
-        c.drawText(radioLabel.take(24), w - UiFactory.dp(context, 8f), UiFactory.dp(context, 72f).toFloat(), txt)
-        txt.clearShadowLayer()
+        if (homeBitmap == null) drawRadioTitle(c, w, 72f, 24)
 
         if (hudVisible) {
             // Larger transport controls centered at the bottom.
@@ -433,22 +422,49 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
         }
     }
 
-    private fun drawFlowingWaves(c: Canvas, w: Float, h: Float, t: ThemePalette, isPortrait: Boolean) {
-        val cy = h * (if (isPortrait) 0.52f else 0.62f)
-        s.strokeWidth = 1.6f
-        for (line in 0..5) {
-            val path = Path()
-            val startX = w * 0.45f
-            val steps = 30
-            for (i in 0..steps) {
-                val frac = i.toFloat() / steps
-                val x = startX + frac * (w - startX)
-                val y = cy + sin(frac * PI * 2.5 + animPhase * 0.7 + line * 0.55).toFloat() * h * (0.08f + line * 0.018f)
-                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    private fun drawRadioTitle(c: Canvas, w: Float, baselineDp: Float, maxChars: Int) {
+        val label = radioLabel.trim()
+        if (label.isBlank() || label.equals("Kaptur Kokpit", ignoreCase = true) || label.equals("Radyom Hazır", ignoreCase = true)) return
+        txt.textAlign = Paint.Align.RIGHT
+        txt.typeface = Typeface.DEFAULT_BOLD
+        txt.color = Color.WHITE
+        txt.textSize = UiFactory.dp(context, 14f).toFloat()
+        txt.setShadowLayer(3f, 0f, 1f, Color.BLACK)
+        c.drawText(label.take(maxChars), w - UiFactory.dp(context, 8f), UiFactory.dp(context, baselineDp).toFloat(), txt)
+        txt.clearShadowLayer()
+    }
+
+    /** Horizontal, warm-gold radio equalizer; audio-reactive when ExoPlayer FFT is available. */
+    private fun drawRadioEqualizer(c: Canvas, w: Float, h: Float, isPortrait: Boolean) {
+        if (w <= 0f || h <= 0f) return
+        val count = (w / UiFactory.dp(context, 9f)).toInt().coerceIn(22, 56)
+        val slot = w / count
+        val barW = (slot * 0.43f).coerceAtLeast(1.6f)
+        val cy = h * (if (isPortrait) 0.34f else 0.30f)
+        val pcm = if (isPlaying && com.kaptur.kokpit.service.RealAudioAnalyzer.hasRecentPcm()) {
+            com.kaptur.kokpit.service.RealAudioAnalyzer.fftBands
+        } else null
+
+        for (i in 0 until count) {
+            val x = slot * (i + 0.5f)
+            val centerDistance = abs(i.toFloat() / (count - 1) * 2f - 1f)
+            val envelope = (1f - centerDistance * 0.76f).coerceAtLeast(0.22f)
+            val sample = if (pcm != null && pcm.isNotEmpty()) {
+                pcm[(i * pcm.size / count).coerceIn(0, pcm.lastIndex)]
+            } else if (isPlaying) {
+                (0.16f + 0.74f * abs(sin(animPhase * 1.4f + i * 0.46f))).toFloat()
+            } else {
+                (0.10f + 0.16f * abs(sin(animPhase + i * 0.34f))).toFloat()
             }
-            s.color = UiFactory.withAlpha(t.accentBright, 32 - line * 4)
-            c.drawPath(path, s)
+            val halfHeight = (h * (0.018f + envelope * (0.035f + sample * 0.12f))).coerceAtMost(h * 0.15f)
+            val rect = RectF(x - barW / 2f, cy - halfHeight, x + barW / 2f, cy + halfHeight)
+            p.color = Color.argb(if (isPlaying) 48 else 28, 255, 181, 81)
+            c.drawRoundRect(RectF(rect.left - barW * 0.4f, rect.top - 1f, rect.right + barW * 0.4f, rect.bottom + 1f), barW, barW, p)
+            p.color = if (i % 4 == 0) Color.parseColor("#FFE1A0") else Color.parseColor("#F0B85D")
+            p.alpha = if (isPlaying) 238 else 185
+            c.drawRoundRect(rect, barW * 0.48f, barW * 0.48f, p)
         }
+        p.alpha = 255
     }
 
     private fun drawMiniSpeedDial(c: Canvas, cx: Float, cy: Float, r: Float, t: ThemePalette) {

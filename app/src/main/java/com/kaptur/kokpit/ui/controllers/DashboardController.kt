@@ -99,6 +99,7 @@ class DashboardController(
     private var heroSpectrumView: SpectrumView? = null
     private var heroSpectrumMode: String? = null
     private var homeImageSpectrumView: SpectrumView? = null
+    private var homeImageTitle: TextView? = null
     private var heroPlayerView: PlayerView? = null
     private var heroMediaLabel: TextView? = null
     private var homeInlineTitle: TextView? = null
@@ -402,18 +403,35 @@ class DashboardController(
             primaryColor = theme.accentBright
             secondaryColor = theme.accent
             layoutParams = FrameLayout.LayoutParams(
-                UiFactory.dp(context, 150f),
-                UiFactory.dp(context, 52f),
+                UiFactory.dp(context, 96f),
+                UiFactory.dp(context, 30f),
                 Gravity.TOP or Gravity.END
             ).apply {
-                setMargins(0, UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), 0)
+                setMargins(0, UiFactory.dp(context, 6f), UiFactory.dp(context, 7f), 0)
             }
-            alpha = 0.56f
+            alpha = 0.92f
             setFixedHomeMediaSpectrum(this)
         }
         homeImageSpectrumView = photoSpectrum
         bindHomeSpectrumSource(photoSpectrum, activeHeroTab, getPlaybackService())
         frame.addView(photoSpectrum)
+
+        val imageTitle = TextView(context).apply {
+            textSize = 11.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(theme.accentBright)
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, 0, UiFactory.dp(context, 7f), 0)
+            setShadowLayer(UiFactory.dp(context, 3f).toFloat(), 0f, UiFactory.dp(context, 1f).toFloat(), Color.BLACK)
+            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 138f), UiFactory.dp(context, 22f), Gravity.TOP or Gravity.END).apply {
+                setMargins(0, UiFactory.dp(context, 38f), UiFactory.dp(context, 7f), 0)
+            }
+        }
+        homeImageTitle = imageTitle
+        frame.addView(imageTitle)
+        updateHomeImageTitle(activeHeroTab, getPlaybackService())
 
         val liveBox = FrameLayout(context).apply {
             visibility = View.GONE
@@ -506,15 +524,24 @@ class DashboardController(
     }
 
     private fun setFixedHomeMediaSpectrum(view: SpectrumView) {
-        view.visualizerStyle = SpectrumView.STYLE_MEDIA_WATERMARK
-        view.contentDescription = "Sabit elips medya ses spektrumu"
+        view.visualizerStyle = SpectrumView.STYLE_RADIO_GOLD_BARS
+        view.contentDescription = "Sağ üstte sabit altın radyo spektrumu"
         view.isClickable = false
         view.isFocusable = false
         view.setOnClickListener(null)
     }
 
     private fun usableMediaTitle(title: String): String? = title.trim().takeIf {
-        it.isNotBlank() && it !in setOf("Kaptur Kokpit", "Radyom Hazır")
+        it.isNotBlank() && it.lowercase() !in setOf("kaptur kokpit", "radyom hazır")
+    }
+
+    private fun updateHomeImageTitle(mode: String, svc: PlaybackService?) {
+        val label = usableMediaTitle(currentPlayingTitle.ifBlank { svc?.currentTitle.orEmpty() })
+            ?: if (mode == "radio" || svc?.currentIsRadio == true) "Radyo" else ""
+        homeImageTitle?.apply {
+            text = label
+            visibility = if ((mode == "vector" || mode == "radio") && label.isNotBlank()) View.VISIBLE else View.GONE
+        }
     }
 
     private fun renderInlineMode(mode: String) {
@@ -526,6 +553,7 @@ class DashboardController(
         heroSpectrumMode = null
         homeInlineTitle = null
         homeImageSpectrumView?.visibility = if (mode == "vector" || mode == "radio") View.VISIBLE else View.GONE
+        updateHomeImageTitle(mode, getPlaybackService())
         bindHomeSpectrumSource(homeImageSpectrumView, mode, getPlaybackService())
 
         if (mode == "vector" || mode == "radio") {
@@ -717,9 +745,9 @@ class DashboardController(
             primaryColor = currentTheme.accentBright
             secondaryColor = currentTheme.accent
             bindHomeSpectrumSource(this, mode, getPlaybackService())
-            alpha = 0.56f
-            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 150f), UiFactory.dp(context, 52f), Gravity.TOP or Gravity.END).apply {
-                setMargins(0, UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), 0)
+            alpha = 0.92f
+            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 96f), UiFactory.dp(context, 30f), Gravity.TOP or Gravity.END).apply {
+                setMargins(0, UiFactory.dp(context, 6f), UiFactory.dp(context, 7f), 0)
             }
             setFixedHomeMediaSpectrum(this)
         }
@@ -728,7 +756,7 @@ class DashboardController(
         panel.addView(spectrum)
         val titleLabel = TextView(context).apply {
             text = usableMediaTitle(title).orEmpty()
-            textSize = 15.5f
+            textSize = 12.5f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(currentTheme.accentBright)
             gravity = Gravity.CENTER_VERTICAL or Gravity.END
@@ -736,8 +764,8 @@ class DashboardController(
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, UiFactory.dp(context, 2f), UiFactory.dp(context, 6f), UiFactory.dp(context, 2f))
             setShadowLayer(UiFactory.dp(context, 3f).toFloat(), 0f, UiFactory.dp(context, 1f).toFloat(), Color.BLACK)
-            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 150f), UiFactory.dp(context, 30f), Gravity.TOP or Gravity.END).apply {
-                setMargins(0, UiFactory.dp(context, 58f), UiFactory.dp(context, 6f), 0)
+            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 142f), UiFactory.dp(context, 22f), Gravity.TOP or Gravity.END).apply {
+                setMargins(0, UiFactory.dp(context, 38f), UiFactory.dp(context, 7f), 0)
             }
         }
         homeInlineTitle = titleLabel
@@ -1260,6 +1288,7 @@ class DashboardController(
                 ?: if (activeHeroTab == "radio") "Radyo" else ""
             vStage.radioFreq = ""
         }
+        updateHomeImageTitle(activeHeroTab, svc)
         homeImageSpectrumView?.apply {
             setFixedHomeMediaSpectrum(this)
             primaryColor = currentTheme.accentBright
@@ -1569,6 +1598,7 @@ class DashboardController(
         }
         bindHomeSpectrumSource(heroSpectrumView, heroSpectrumMode ?: activeHeroTab, svc)
         bindHomeSpectrumSource(homeImageSpectrumView, activeHeroTab, svc)
+        updateHomeImageTitle(activeHeroTab, svc)
         syncVectorHeroState()
     }
 

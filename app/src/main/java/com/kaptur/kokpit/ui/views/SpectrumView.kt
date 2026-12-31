@@ -215,6 +215,7 @@ class SpectrumView @JvmOverloads constructor(
             STYLE_WINAMP_BARS -> drawWinampBars(canvas)
             STYLE_SINGLE_WAVE -> drawSingleWave(canvas)
             STYLE_MEDIA_WATERMARK -> drawMediaWatermark(canvas)
+            STYLE_RADIO_GOLD_BARS -> drawRadioGoldBars(canvas)
             STYLE_WAVE -> drawWave(canvas)
             STYLE_MIRROR -> drawMirrorBars(canvas)
             STYLE_CIRCULAR_EQ -> drawCircularEq(canvas)
@@ -462,6 +463,44 @@ class SpectrumView @JvmOverloads constructor(
         }
     }
 
+    /** Compact, symmetric gold bar spectrum modeled after the radio HUD reference. */
+    private fun drawRadioGoldBars(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+
+        val count = (w / 6f).toInt().coerceIn(16, 42)
+        val slot = w / count
+        val barW = (slot * 0.42f).coerceAtLeast(1.4f)
+        val centerY = h * 0.5f
+        val baseGold = Color.parseColor("#F0B85D")
+        val highlightGold = Color.parseColor("#FFE0A0")
+
+        for (i in 0 until count) {
+            val x = slot * (i + 0.5f)
+            val position = i.toFloat() / (count - 1) * 2f - 1f
+            val envelope = (1f - abs(position) * 0.82f).coerceAtLeast(0.18f)
+            val fallback = if (isAnimating && !hasLiveAudio) {
+                (0.12f + 0.78f * abs(sin(phase + i * 0.43f))).toFloat()
+            } else {
+                band(i)
+            }
+            val amplitude = (fallback * envelope).coerceIn(0.04f, 1f)
+            val halfHeight = (h * (0.07f + amplitude * 0.40f)).coerceAtMost(h * 0.47f)
+            val rect = android.graphics.RectF(x - barW / 2f, centerY - halfHeight, x + barW / 2f, centerY + halfHeight)
+
+            fillPaint.color = Color.argb(if (isAnimating) 48 else 28, 255, 181, 81)
+            canvas.drawRoundRect(
+                android.graphics.RectF(rect.left - barW * 0.45f, rect.top - h * 0.025f, rect.right + barW * 0.45f, rect.bottom + h * 0.025f),
+                barW, barW, fillPaint
+            )
+            fillPaint.color = if (i % 4 == 0) highlightGold else baseGold
+            fillPaint.alpha = if (isAnimating) 238 else 172
+            canvas.drawRoundRect(rect, barW * 0.48f, barW * 0.48f, fillPaint)
+        }
+        fillPaint.alpha = 255
+    }
+
     private fun drawMirrorBars(canvas: Canvas) {
         val w = width.toFloat(); val h = height.toFloat(); val cy = h / 2f; val padX = w * 0.05f
         val count = 28; val gap = 4.5f
@@ -621,7 +660,8 @@ class SpectrumView @JvmOverloads constructor(
         const val STYLE_HEXAGON_NIGHT = 13
         const val STYLE_SINGLE_WAVE = 14
         const val STYLE_MEDIA_WATERMARK = 15
-        const val STYLE_COUNT = 16
+        const val STYLE_RADIO_GOLD_BARS = 16
+        const val STYLE_COUNT = 17
 
         val ALL_NAMES: List<String> = (0 until STYLE_COUNT).map { styleName(it) }
 
@@ -630,6 +670,7 @@ class SpectrumView @JvmOverloads constructor(
             STYLE_HEXAGON_NIGHT -> "Altıgen Gece Bar"
             STYLE_SINGLE_WAVE -> "Tek Ses Dalgası"
             STYLE_MEDIA_WATERMARK -> "Elips Filigran Spektrum"
+            STYLE_RADIO_GOLD_BARS -> "Altın Radyo Çubukları"
             STYLE_WINAMP_BARS -> "Winamp Klasik Bar"
             STYLE_WAVE -> "Winamp Dalga"
             STYLE_MIRROR -> "Ayna Spektrum"
