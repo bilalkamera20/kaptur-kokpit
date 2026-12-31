@@ -128,12 +128,27 @@ class PrefsManager(context: Context) {
         set(value) = prefs.edit().putBoolean("resume_last_media", value).apply()
 
     var lastHomeMediaMode: String
-        get() = (prefs.getString("last_home_media_mode", "vector") ?: "vector")
-            .takeIf { it in setOf("vector", "radio", "tv", "media", "youtube", "ym") } ?: "vector"
-        set(value) = prefs.edit().putString(
-            "last_home_media_mode",
-            value.takeIf { it in setOf("vector", "radio", "tv", "media", "youtube", "ym") } ?: "vector"
-        ).apply()
+        get() {
+            val validModes = setOf("vector", "radio", "tv", "media", "youtube", "ym")
+            val saved = prefs.getString("last_home_media_mode", null)
+            if (prefs.getInt("home_media_mode_migration", 0) < 1) {
+                val initialMode = saved?.takeIf { it in validModes } ?: "radio"
+                prefs.edit()
+                    .putString("last_home_media_mode", initialMode)
+                    .putInt("home_media_mode_migration", 1)
+                    .apply()
+                return initialMode
+            }
+            return (saved ?: "radio").takeIf { it in validModes } ?: "radio"
+        }
+        set(value) {
+            val validModes = setOf("vector", "radio", "tv", "media", "youtube", "ym")
+            val mode = value.takeIf { it in validModes } ?: "radio"
+            prefs.edit()
+                .putString("last_home_media_mode", mode)
+                .putInt("home_media_mode_migration", 1)
+                .apply()
+        }
 
     var shortcutPanelEnabled: Boolean
         get() = prefs.getBoolean("shortcut_panel_enabled", true)

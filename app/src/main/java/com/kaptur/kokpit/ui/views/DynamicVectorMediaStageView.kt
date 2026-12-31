@@ -403,9 +403,9 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
         txt.textAlign = Paint.Align.RIGHT
         txt.typeface = Typeface.DEFAULT_BOLD
         txt.color = Color.WHITE
-        txt.textSize = (h * 0.075f).coerceIn(17f, 28f)
+        txt.textSize = UiFactory.dp(context, 14f).toFloat()
         txt.setShadowLayer(3f, 0f, 1f, Color.BLACK)
-        c.drawText(radioLabel.take(28), w * 0.97f, h * 0.34f, txt)
+        c.drawText(radioLabel.take(28), w - UiFactory.dp(context, 8f), UiFactory.dp(context, 72f).toFloat(), txt)
         txt.clearShadowLayer()
 
         if (hudVisible) {
@@ -421,9 +421,9 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
         txt.textAlign = Paint.Align.RIGHT
         txt.typeface = Typeface.DEFAULT_BOLD
         txt.color = Color.WHITE
-        txt.textSize = (h * 0.068f).coerceIn(16f, 25f)
+        txt.textSize = UiFactory.dp(context, 14f).toFloat()
         txt.setShadowLayer(3f, 0f, 1f, Color.BLACK)
-        c.drawText(radioLabel.take(24), w * 0.98f, h * 0.32f, txt)
+        c.drawText(radioLabel.take(24), w - UiFactory.dp(context, 8f), UiFactory.dp(context, 72f).toFloat(), txt)
         txt.clearShadowLayer()
 
         if (hudVisible) {

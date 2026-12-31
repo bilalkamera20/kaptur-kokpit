@@ -47,7 +47,7 @@ class PlaybackService : MediaBrowserServiceCompat() {
         private set
     private lateinit var mediaSession: MediaSessionCompat
 
-    var currentTitle: String = "Kaptur Kokpit"
+    var currentTitle: String = ""
         private set
     var currentSubtitle: String = "Çalmak için dokunun"
         private set

@@ -214,6 +214,7 @@ class SpectrumView @JvmOverloads constructor(
             STYLE_HEXAGON_NIGHT -> drawHexagonNight(canvas)
             STYLE_WINAMP_BARS -> drawWinampBars(canvas)
             STYLE_SINGLE_WAVE -> drawSingleWave(canvas)
+            STYLE_MEDIA_WATERMARK -> drawMediaWatermark(canvas)
             STYLE_WAVE -> drawWave(canvas)
             STYLE_MIRROR -> drawMirrorBars(canvas)
             STYLE_CIRCULAR_EQ -> drawCircularEq(canvas)
@@ -414,6 +415,53 @@ class SpectrumView @JvmOverloads constructor(
         wavePaint.shader = null
     }
 
+    private fun drawMediaWatermark(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val cx = w * 0.5f
+        val cy = h * 0.5f
+        val rx = w * 0.43f
+        val ry = h * 0.30f
+
+        wavePaint.shader = LinearGradient(0f, 0f, w, h, primaryColor, secondaryColor, Shader.TileMode.CLAMP)
+        floatArrayOf(1f, 0.68f).forEachIndexed { layer, scale ->
+            val path = Path()
+            val steps = 64
+            for (point in 0..steps) {
+                val angle = point.toDouble() / steps * Math.PI * 2.0 + phase.toDouble() * (if (layer == 0) 0.025 else -0.018)
+                val x = cx + rx * scale * cos(angle).toFloat()
+                val y = cy + ry * scale * sin(angle).toFloat()
+                if (point == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            path.close()
+            wavePaint.strokeWidth = (h * (if (layer == 0) 0.018f else 0.012f)).coerceIn(1f, 3f)
+            wavePaint.alpha = if (isAnimating) 92 - layer * 24 else 62 - layer * 16
+            canvas.drawPath(path, wavePaint)
+        }
+        wavePaint.shader = null
+
+        val bars = 48
+        barPaint.strokeWidth = (w / bars * 0.42f).coerceIn(1.4f, 3.4f)
+        for (i in 0 until bars) {
+            val angle = i.toDouble() / bars * Math.PI * 2.0 + phase.toDouble() * 0.025
+            val amp = band(i)
+            val inner = 0.76f
+            val outer = 0.96f + amp * 0.34f
+            val x1 = cx + rx * inner * cos(angle).toFloat()
+            val y1 = cy + ry * inner * sin(angle).toFloat()
+            val x2 = cx + rx * outer * cos(angle).toFloat()
+            val y2 = cy + ry * outer * sin(angle).toFloat()
+            val hue = 205f + i * (300f / bars) + phase * 5f
+            barPaint.color = rainbow(hue, 0.96f, 1f, if (isAnimating) 190 else 148)
+            canvas.drawLine(x1, y1, x2, y2, barPaint)
+            if (i % 3 == 0) {
+                dotPaint.color = rainbow(hue + 10f, 0.9f, 1f, if (isAnimating) 205 else 155)
+                canvas.drawCircle(x2, y2, (barPaint.strokeWidth * 0.62f).coerceAtLeast(1.2f), dotPaint)
+            }
+        }
+    }
+
     private fun drawMirrorBars(canvas: Canvas) {
         val w = width.toFloat(); val h = height.toFloat(); val cy = h / 2f; val padX = w * 0.05f
         val count = 28; val gap = 4.5f
@@ -572,7 +620,8 @@ class SpectrumView @JvmOverloads constructor(
         const val STYLE_PERSPECTIVE_3D = 12
         const val STYLE_HEXAGON_NIGHT = 13
         const val STYLE_SINGLE_WAVE = 14
-        const val STYLE_COUNT = 15
+        const val STYLE_MEDIA_WATERMARK = 15
+        const val STYLE_COUNT = 16
 
         val ALL_NAMES: List<String> = (0 until STYLE_COUNT).map { styleName(it) }
 
@@ -580,6 +629,7 @@ class SpectrumView @JvmOverloads constructor(
             STYLE_PERSPECTIVE_3D -> "3D Perspektif Tünel"
             STYLE_HEXAGON_NIGHT -> "Altıgen Gece Bar"
             STYLE_SINGLE_WAVE -> "Tek Ses Dalgası"
+            STYLE_MEDIA_WATERMARK -> "Elips Filigran Spektrum"
             STYLE_WINAMP_BARS -> "Winamp Klasik Bar"
             STYLE_WAVE -> "Winamp Dalga"
             STYLE_MIRROR -> "Ayna Spektrum"

@@ -399,19 +399,17 @@ class DashboardController(
         frame.addView(vStage)
 
         val photoSpectrum = SpectrumView(context).apply {
-            visualizerStyle = prefs.mediaSpectrumStyle
             primaryColor = theme.accentBright
             secondaryColor = theme.accent
             layoutParams = FrameLayout.LayoutParams(
-                UiFactory.dp(context, 280f),
-                UiFactory.dp(context, 88f),
+                UiFactory.dp(context, 150f),
+                UiFactory.dp(context, 52f),
                 Gravity.TOP or Gravity.END
             ).apply {
                 setMargins(0, UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), 0)
             }
-            alpha = 0.84f
-            contentDescription = "Canlı ses spektrumu"
-            setHomeMediaSpectrumClick(this)
+            alpha = 0.56f
+            setFixedHomeMediaSpectrum(this)
         }
         homeImageSpectrumView = photoSpectrum
         bindHomeSpectrumSource(photoSpectrum, activeHeroTab, getPlaybackService())
@@ -507,23 +505,16 @@ class DashboardController(
         view.isAnimating = true
     }
 
-    private fun setHomeMediaSpectrumClick(view: SpectrumView) {
-        fun updateDescription(target: SpectrumView) {
-            target.contentDescription = "Medya ses spektrumu: ${SpectrumView.styleName(target.visualizerStyle)}. Dokunarak değiştir."
-        }
-        view.isClickable = true
-        view.isFocusable = true
-        updateDescription(view)
-        view.setOnClickListener {
-            val nextName = view.cycleStyle()
-            prefs.mediaSpectrumStyle = view.visualizerStyle
-            listOfNotNull(homeImageSpectrumView, heroSpectrumView).distinct().forEach { target ->
-                target.visualizerStyle = prefs.mediaSpectrumStyle
-                updateDescription(target)
-            }
-            updateDescription(view)
-            Toast.makeText(context, "Medya spektrumu: $nextName", Toast.LENGTH_SHORT).show()
-        }
+    private fun setFixedHomeMediaSpectrum(view: SpectrumView) {
+        view.visualizerStyle = SpectrumView.STYLE_MEDIA_WATERMARK
+        view.contentDescription = "Sabit elips medya ses spektrumu"
+        view.isClickable = false
+        view.isFocusable = false
+        view.setOnClickListener(null)
+    }
+
+    private fun usableMediaTitle(title: String): String? = title.trim().takeIf {
+        it.isNotBlank() && it !in setOf("Kaptur Kokpit", "Radyom Hazır")
     }
 
     private fun renderInlineMode(mode: String) {
@@ -560,11 +551,8 @@ class DashboardController(
                     player = if (svc?.currentIsVideo == true) svc.exoPlayer else null
                 }
                 heroPlayerView = pv
-                val title = when {
-                    svc?.currentTitle?.isNotBlank() == true -> svc.currentTitle
-                    mode == "media" -> "Son Medya"
-                    else -> "Canlı Yayın"
-                }
+                val title = usableMediaTitle(svc?.currentTitle.orEmpty())
+                    ?: if (mode == "media") "Son Medya" else "Canlı Yayın"
                 liveBox.addView(buildHomeInlineStage(pv, mode, title, false))
             }
             "radio" -> {
@@ -578,12 +566,14 @@ class DashboardController(
                     )
                 }
                 val spec = SpectrumView(context).apply {
-                    visualizerStyle = prefs.mediaSpectrumStyle
                     primaryColor = currentTheme.accentBright
                     secondaryColor = currentTheme.accent
                     bindHomeSpectrumSource(this, mode, svc)
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
-                    setHomeMediaSpectrumClick(this)
+                    layoutParams = LinearLayout.LayoutParams(UiFactory.dp(context, 150f), UiFactory.dp(context, 52f)).apply {
+                        gravity = Gravity.END
+                    }
+                    alpha = 0.56f
+                    setFixedHomeMediaSpectrum(this)
                 }
                 heroSpectrumView = spec
                 heroSpectrumMode = mode
@@ -724,23 +714,21 @@ class DashboardController(
     ): View {
         val panel = FrameLayout(context)
         val spectrum = SpectrumView(context).apply {
-            visualizerStyle = prefs.mediaSpectrumStyle
             primaryColor = currentTheme.accentBright
             secondaryColor = currentTheme.accent
             bindHomeSpectrumSource(this, mode, getPlaybackService())
-            alpha = 0.84f
-            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 280f), UiFactory.dp(context, 88f), Gravity.TOP or Gravity.END).apply {
+            alpha = 0.56f
+            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 150f), UiFactory.dp(context, 52f), Gravity.TOP or Gravity.END).apply {
                 setMargins(0, UiFactory.dp(context, 6f), UiFactory.dp(context, 6f), 0)
             }
-            contentDescription = "Canlı ses spektrumu"
-            setHomeMediaSpectrumClick(this)
+            setFixedHomeMediaSpectrum(this)
         }
         heroSpectrumView = spectrum
         heroSpectrumMode = mode
         panel.addView(spectrum)
         val titleLabel = TextView(context).apply {
-            text = title
-            textSize = 18f
+            text = usableMediaTitle(title).orEmpty()
+            textSize = 15.5f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(currentTheme.accentBright)
             gravity = Gravity.CENTER_VERTICAL or Gravity.END
@@ -748,16 +736,16 @@ class DashboardController(
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, UiFactory.dp(context, 2f), UiFactory.dp(context, 6f), UiFactory.dp(context, 2f))
             setShadowLayer(UiFactory.dp(context, 3f).toFloat(), 0f, UiFactory.dp(context, 1f).toFloat(), Color.BLACK)
-            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 280f), UiFactory.dp(context, 36f), Gravity.TOP or Gravity.END).apply {
-                setMargins(0, UiFactory.dp(context, 94f), UiFactory.dp(context, 6f), 0)
+            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 150f), UiFactory.dp(context, 30f), Gravity.TOP or Gravity.END).apply {
+                setMargins(0, UiFactory.dp(context, 58f), UiFactory.dp(context, 6f), 0)
             }
         }
         homeInlineTitle = titleLabel
-        panel.addView(titleLabel)
         val controlsDock = FrameLayout(context).apply {
             tag = "home_media_controls"
             layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
         }
+        controlsDock.addView(titleLabel)
         val transport = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -1268,12 +1256,12 @@ class DashboardController(
             val playing = currentIsPlaying || (svc?.exoPlayer?.isPlaying == true)
             vStage.isPlaying = playing
             val title = currentPlayingTitle.ifBlank { svc?.currentTitle.orEmpty() }
-            vStage.radioLabel = title.takeIf { it.isNotBlank() && it != "Radyom Hazır" }
+            vStage.radioLabel = usableMediaTitle(title)
                 ?: if (activeHeroTab == "radio") "Radyo" else ""
             vStage.radioFreq = ""
         }
         homeImageSpectrumView?.apply {
-            visualizerStyle = prefs.mediaSpectrumStyle
+            setFixedHomeMediaSpectrum(this)
             primaryColor = currentTheme.accentBright
             secondaryColor = currentTheme.accent
         }
@@ -1428,7 +1416,7 @@ class DashboardController(
                 }
                 val topRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
                 val lbl = TextView(context).apply {
-                    text = if (svc != null && svc.currentIsRadio && svc.currentUrl.isNotBlank()) "${svc.currentTitle} • ${SpectrumView.styleName(prefs.mediaSpectrumStyle)}" else SpectrumView.styleName(prefs.mediaSpectrumStyle)
+                    text = if (svc != null && svc.currentIsRadio && svc.currentUrl.isNotBlank()) usableMediaTitle(svc.currentTitle) ?: "Radyo" else "Radyo"
                     textSize = 10.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(currentTheme.accentSecondary); maxLines = 1
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 }
@@ -1440,12 +1428,12 @@ class DashboardController(
                 wrap.addView(topRow)
 
                 val spec = SpectrumView(context).apply {
-                    visualizerStyle = prefs.mediaSpectrumStyle
                     primaryColor = currentTheme.accentBright
                     secondaryColor = currentTheme.accent
                     bindHomeSpectrumSource(this, activeHeroTab, svc)
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
-                    setHomeMediaSpectrumClick(this)
+                    layoutParams = LinearLayout.LayoutParams(UiFactory.dp(context, 150f), UiFactory.dp(context, 52f))
+                    alpha = 0.56f
+                    setFixedHomeMediaSpectrum(this)
                 }
                 heroSpectrumView = spec
                 heroSpectrumMode = activeHeroTab
@@ -1566,13 +1554,14 @@ class DashboardController(
     }
 
     fun updatePlaybackState(title: String, subtitle: String, isPlaying: Boolean, isVideo: Boolean) {
-        currentPlayingTitle = title
+        val safeTitle = usableMediaTitle(title).orEmpty()
+        currentPlayingTitle = safeTitle
         currentPlayingSub = subtitle
         currentIsPlaying = isPlaying
         heroSpectrumView?.isAnimating = true
-        if (title.isNotBlank() && activeHeroTab != "youtube" && activeHeroTab != "ym") {
-            heroMediaLabel?.text = if (subtitle.isNotBlank()) "$title • $subtitle" else title
-            homeInlineTitle?.text = title
+        if (safeTitle.isNotBlank() && activeHeroTab != "youtube" && activeHeroTab != "ym") {
+            heroMediaLabel?.text = if (subtitle.isNotBlank()) "$safeTitle • $subtitle" else safeTitle
+            homeInlineTitle?.text = safeTitle
         }
         val svc = getPlaybackService()
         if ((activeHeroTab == "tv" || activeHeroTab == "media") && isVideo && svc != null && heroPlayerView != null) {
