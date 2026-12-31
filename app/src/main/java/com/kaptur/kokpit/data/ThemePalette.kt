@@ -117,8 +117,7 @@ object Themes {
             textPrimary = Color.parseColor("#FFF1F2"),
             textSecondary = Color.parseColor("#E9D5FF"),
             patternColor = Color.parseColor("#1CFB7185")
-        )
-        ,
+        ),
         ThemePalette(
             id = "electric_blue",
             name = "Neon · Elektrik Mavisi",
