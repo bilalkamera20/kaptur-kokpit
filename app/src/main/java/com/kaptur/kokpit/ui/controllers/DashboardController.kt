@@ -403,11 +403,11 @@ class DashboardController(
             primaryColor = theme.accentBright
             secondaryColor = theme.accent
             layoutParams = FrameLayout.LayoutParams(
-                UiFactory.dp(context, 96f),
+                UiFactory.dp(context, 80f),
                 UiFactory.dp(context, 30f),
                 Gravity.TOP or Gravity.END
             ).apply {
-                setMargins(0, UiFactory.dp(context, 6f), UiFactory.dp(context, 7f), 0)
+                setMargins(0, UiFactory.dp(context, 22f), UiFactory.dp(context, 7f), 0)
             }
             alpha = 0.92f
             setFixedHomeMediaSpectrum(this)
@@ -417,7 +417,7 @@ class DashboardController(
         frame.addView(photoSpectrum)
 
         val imageTitle = TextView(context).apply {
-            textSize = 11.5f
+            textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(theme.accentBright)
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
@@ -425,8 +425,8 @@ class DashboardController(
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, 0, UiFactory.dp(context, 7f), 0)
             setShadowLayer(UiFactory.dp(context, 3f).toFloat(), 0f, UiFactory.dp(context, 1f).toFloat(), Color.BLACK)
-            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 138f), UiFactory.dp(context, 22f), Gravity.TOP or Gravity.END).apply {
-                setMargins(0, UiFactory.dp(context, 38f), UiFactory.dp(context, 7f), 0)
+            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 142f), UiFactory.dp(context, 26f), Gravity.TOP or Gravity.END).apply {
+                setMargins(0, UiFactory.dp(context, 54f), UiFactory.dp(context, 7f), 0)
             }
         }
         homeImageTitle = imageTitle
@@ -524,11 +524,19 @@ class DashboardController(
     }
 
     private fun setFixedHomeMediaSpectrum(view: SpectrumView) {
-        view.visualizerStyle = SpectrumView.STYLE_RADIO_GOLD_BARS
-        view.contentDescription = "Sağ üstte sabit altın radyo spektrumu"
-        view.isClickable = false
-        view.isFocusable = false
-        view.setOnClickListener(null)
+        view.visualizerStyle = prefs.spectrumStyle
+        view.contentDescription = "Spektrum stili: ${SpectrumView.styleName(view.visualizerStyle)}. Değiştirmek için dokunun"
+        view.isClickable = true
+        view.isFocusable = true
+        view.setOnClickListener {
+            val nextName = view.cycleStyle()
+            prefs.spectrumStyle = view.visualizerStyle
+            listOfNotNull(homeImageSpectrumView, heroSpectrumView).forEach { spectrum ->
+                spectrum.visualizerStyle = view.visualizerStyle
+                spectrum.contentDescription = "Spektrum stili: $nextName. Değiştirmek için dokunun"
+            }
+            Toast.makeText(context, "Spektrum: $nextName", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun usableMediaTitle(title: String): String? = title.trim().takeIf {
@@ -597,7 +605,7 @@ class DashboardController(
                     primaryColor = currentTheme.accentBright
                     secondaryColor = currentTheme.accent
                     bindHomeSpectrumSource(this, mode, svc)
-                    layoutParams = LinearLayout.LayoutParams(UiFactory.dp(context, 150f), UiFactory.dp(context, 52f)).apply {
+                    layoutParams = LinearLayout.LayoutParams(UiFactory.dp(context, 80f), UiFactory.dp(context, 30f)).apply {
                         gravity = Gravity.END
                     }
                     alpha = 0.56f
@@ -746,8 +754,8 @@ class DashboardController(
             secondaryColor = currentTheme.accent
             bindHomeSpectrumSource(this, mode, getPlaybackService())
             alpha = 0.92f
-            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 96f), UiFactory.dp(context, 30f), Gravity.TOP or Gravity.END).apply {
-                setMargins(0, UiFactory.dp(context, 6f), UiFactory.dp(context, 7f), 0)
+            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 80f), UiFactory.dp(context, 30f), Gravity.TOP or Gravity.END).apply {
+                setMargins(0, UiFactory.dp(context, 22f), UiFactory.dp(context, 7f), 0)
             }
             setFixedHomeMediaSpectrum(this)
         }
@@ -756,7 +764,7 @@ class DashboardController(
         panel.addView(spectrum)
         val titleLabel = TextView(context).apply {
             text = usableMediaTitle(title).orEmpty()
-            textSize = 12.5f
+            textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(currentTheme.accentBright)
             gravity = Gravity.CENTER_VERTICAL or Gravity.END
@@ -764,8 +772,8 @@ class DashboardController(
             ellipsize = TextUtils.TruncateAt.END
             setPadding(0, UiFactory.dp(context, 2f), UiFactory.dp(context, 6f), UiFactory.dp(context, 2f))
             setShadowLayer(UiFactory.dp(context, 3f).toFloat(), 0f, UiFactory.dp(context, 1f).toFloat(), Color.BLACK)
-            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 142f), UiFactory.dp(context, 22f), Gravity.TOP or Gravity.END).apply {
-                setMargins(0, UiFactory.dp(context, 38f), UiFactory.dp(context, 7f), 0)
+            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 142f), UiFactory.dp(context, 26f), Gravity.TOP or Gravity.END).apply {
+                setMargins(0, UiFactory.dp(context, 54f), UiFactory.dp(context, 7f), 0)
             }
         }
         homeInlineTitle = titleLabel
@@ -1460,7 +1468,7 @@ class DashboardController(
                     primaryColor = currentTheme.accentBright
                     secondaryColor = currentTheme.accent
                     bindHomeSpectrumSource(this, activeHeroTab, svc)
-                    layoutParams = LinearLayout.LayoutParams(UiFactory.dp(context, 150f), UiFactory.dp(context, 52f))
+                    layoutParams = LinearLayout.LayoutParams(UiFactory.dp(context, 80f), UiFactory.dp(context, 30f))
                     alpha = 0.56f
                     setFixedHomeMediaSpectrum(this)
                 }
