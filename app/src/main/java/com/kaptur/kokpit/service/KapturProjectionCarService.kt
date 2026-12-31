@@ -480,7 +480,11 @@ class KapturProjectionCarActivity : CarActivity() {
     }
 
     private fun closeProjectionApp() {
-        AppExitHelper.exitCompletely(this, this)
+        AppExitHelper.exitCompletely(this)
+        try {
+            super.onBackPressed()
+        } catch (_: Exception) {
+        }
     }
 
     private fun renderDashboard() {
