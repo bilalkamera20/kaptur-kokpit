@@ -43,6 +43,15 @@ class SpectrumView @JvmOverloads constructor(
             }
         }
 
+    var useRealPcm: Boolean = true
+        set(value) {
+            if (field == value) return
+            field = value
+            stopVisualizer()
+            if (isAnimating) startVisualizerIfNeeded()
+            invalidate()
+        }
+
     var visualizerStyle: Int = STYLE_PERSPECTIVE_3D
         set(value) {
             field = ((value % STYLE_COUNT) + STYLE_COUNT) % STYLE_COUNT
@@ -87,7 +96,7 @@ class SpectrumView @JvmOverloads constructor(
     private fun startVisualizerIfNeeded() {
         // Real PCM FFT from ExoPlayer (RealFftAudioProcessor) is primary & immune to OS restrictions.
         // Only attach legacy Visualizer for non-ExoPlayer audio (like WebView YouTube).
-        if (com.kaptur.kokpit.service.RealAudioAnalyzer.hasRecentPcm()) return
+        if (useRealPcm && com.kaptur.kokpit.service.RealAudioAnalyzer.hasRecentPcm()) return
         if (visualizer != null) return
         try {
             val v = Visualizer(audioSessionId.coerceAtLeast(0))
@@ -155,7 +164,7 @@ class SpectrumView @JvmOverloads constructor(
     }
 
     private fun stepBands() {
-        val pcmLive = com.kaptur.kokpit.service.RealAudioAnalyzer.hasRecentPcm()
+        val pcmLive = useRealPcm && com.kaptur.kokpit.service.RealAudioAnalyzer.hasRecentPcm()
         if (pcmLive && isAnimating) {
             val bands = com.kaptur.kokpit.service.RealAudioAnalyzer.fftBands
             val wave = com.kaptur.kokpit.service.RealAudioAnalyzer.waveSamples

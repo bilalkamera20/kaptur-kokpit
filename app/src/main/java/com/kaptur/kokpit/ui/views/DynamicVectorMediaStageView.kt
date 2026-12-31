@@ -85,6 +85,8 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
     var onStageClick: (() -> Unit)? = null
 
     private var animPhase = 0f
+    private var hudVisible = true
+    private var revealOnlyGesture = false
     private var homeBitmap: Bitmap? = null
     private val smoothBars = FloatArray(38) { 0.14f }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -103,6 +105,22 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
             invalidate()
             postDelayed(this, 33L)
         }
+    }
+
+    private val hideHud = Runnable {
+        if (hudVisible) {
+            hudVisible = false
+            invalidate()
+        }
+    }
+
+    private fun revealHud() {
+        removeCallbacks(hideHud)
+        if (!hudVisible) {
+            hudVisible = true
+            invalidate()
+        }
+        postDelayed(hideHud, 4_000L)
     }
 
     private fun decodeHomeBitmap(uri: String): Bitmap? {
@@ -124,11 +142,13 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         removeCallbacks(ticker)
+        revealHud()
         post(ticker)
     }
 
     override fun onDetachedFromWindow() {
         removeCallbacks(ticker)
+        removeCallbacks(hideHud)
         super.onDetachedFromWindow()
     }
 
@@ -150,7 +170,17 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.action == MotionEvent.ACTION_DOWN) {
+            revealOnlyGesture = !hudVisible
+            revealHud()
+            return true
+        }
         if (event.action == MotionEvent.ACTION_UP) {
+            if (revealOnlyGesture) {
+                revealOnlyGesture = false
+                return true
+            }
+            revealHud()
             val x = event.x; val y = event.y
             when {
                 prevRect.contains(x, y) -> { onPrevClick?.invoke(); return true }
@@ -159,6 +189,7 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
                 else -> { onStageClick?.invoke(); return true }
             }
         }
+        if (event.action == MotionEvent.ACTION_CANCEL) revealOnlyGesture = false
         return true
     }
 
@@ -367,68 +398,51 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
     }
 
     private fun drawLandscapeHud(c: Canvas, w: Float, h: Float, t: ThemePalette) {
-        val rightCx = w * 0.73f
+        // Persistent, low-opacity spectrum at the upper right of the same photo surface.
+        val eqLeft = w * 0.58f
+        val eqRight = w * 0.97f
+        val eqCy = h * 0.18f
+        val eqMaxH = h * 0.075f
+        drawEqualizerBars(c, eqLeft, eqRight, eqCy, eqMaxH, mirror = false, t = t)
 
-        // Radio icon + "Radyo" + "89.5 MHz"
-        drawRadioAntennaMini(c, rightCx - w * 0.12f, h * 0.24f, h * 0.065f, t.accentBright)
-        txt.textAlign = Paint.Align.LEFT
-        txt.typeface = Typeface.DEFAULT
-        txt.color = Color.parseColor("#E8D8C8")
-        txt.textSize = (h * 0.044f).coerceIn(10f, 16f)
-        c.drawText(radioLabel.take(18), rightCx - w * 0.07f, h * 0.21f, txt)
+        if (hudVisible) {
+            txt.textAlign = Paint.Align.RIGHT
+            txt.typeface = Typeface.DEFAULT_BOLD
+            txt.color = Color.WHITE
+            txt.textSize = (h * 0.075f).coerceIn(17f, 28f)
+            txt.setShadowLayer(3f, 0f, 1f, Color.BLACK)
+            c.drawText(radioLabel.take(28), eqRight, h * 0.34f, txt)
+            txt.clearShadowLayer()
 
-        txt.typeface = Typeface.DEFAULT_BOLD
-        txt.color = Color.WHITE
-        txt.textSize = (h * 0.082f).coerceIn(15f, 28f)
-        c.drawText(radioFreq.take(12), rightCx - w * 0.07f, h * 0.29f, txt)
-
-        // A wider, low-opacity spectrum floats directly over the photo without a border or backing card.
-        val eqLeft = w * 0.51f
-        val eqRight = w * 0.96f
-        val eqCy = h * 0.43f
-        val eqMaxH = h * 0.09f
-        drawEqualizerBars(c, eqLeft, eqRight, eqCy, eqMaxH, mirror = true, t = t)
-
-        // Larger Prev | Pause/Play | Next controls, centered along the bottom edge.
-        val btnY = h * 0.905f
-        val btnGap = w * 0.09f
-        val btnR = (h * 0.075f).coerceIn(18f, 28f)
-        drawTransportControls(c, w * 0.5f, btnY, btnGap, btnR, t)
+            // Larger Prev | Pause/Play | Next controls, centered along the bottom edge.
+            val btnY = h * 0.905f
+            val btnGap = w * 0.09f
+            val btnR = (h * 0.075f).coerceIn(18f, 28f)
+            drawTransportControls(c, w * 0.5f, btnY, btnGap, btnR, t)
+        }
     }
 
     private fun drawPortraitHud(c: Canvas, w: Float, h: Float, t: ThemePalette) {
         // Larger, translucent top-right spectrum with no panel or border over the photo.
         val eqLeft = w * 0.54f
         val eqRight = w * 0.98f
-        val eqCy = h * 0.37f
-        val eqMaxH = h * 0.12f
+        val eqCy = h * 0.17f
+        val eqMaxH = h * 0.085f
         drawEqualizerBars(c, eqLeft, eqRight, eqCy, eqMaxH, mirror = false, t = t)
 
-        // Bottom-left scrim behind radio readout & controls
-        p.shader = LinearGradient(
-            0f, h * 0.66f, 0f, h,
-            intArrayOf(Color.TRANSPARENT, Color.parseColor("#B8060302")),
-            floatArrayOf(0f, 0.5f), Shader.TileMode.CLAMP
-        )
-        c.drawRect(0f, h * 0.66f, w * 0.62f, h, p)
-        p.shader = null
+        if (hudVisible) {
+            txt.textAlign = Paint.Align.RIGHT
+            txt.typeface = Typeface.DEFAULT_BOLD
+            txt.color = Color.WHITE
+            txt.textSize = (h * 0.068f).coerceIn(16f, 25f)
+            txt.setShadowLayer(3f, 0f, 1f, Color.BLACK)
+            c.drawText(radioLabel.take(24), eqRight, h * 0.32f, txt)
+            txt.clearShadowLayer()
 
-        // Radio antenna + "Radyo" + "89.5 MHz"
-        drawRadioAntennaMini(c, w * 0.10f, h * 0.79f, h * 0.085f, t.accentBright)
-        txt.textAlign = Paint.Align.LEFT
-        txt.typeface = Typeface.DEFAULT
-        txt.color = Color.parseColor("#EAD9C8")
-        txt.textSize = (h * 0.058f).coerceIn(10f, 15f)
-        c.drawText(radioLabel.take(18), w * 0.18f, h * 0.74f, txt)
-
-        txt.typeface = Typeface.DEFAULT_BOLD
-        txt.color = Color.WHITE
-        txt.textSize = (h * 0.095f).coerceIn(14f, 24f)
-        c.drawText(radioFreq.take(12), w * 0.18f, h * 0.835f, txt)
-
-        // Larger transport controls centered at the bottom.
-        val btnR = (h * 0.07f).coerceIn(18f, 27f)
-        drawTransportControls(c, w * 0.5f, h * 0.92f, w * 0.12f, btnR, t)
+            // Larger transport controls centered at the bottom.
+            val btnR = (h * 0.07f).coerceIn(18f, 27f)
+            drawTransportControls(c, w * 0.5f, h * 0.92f, w * 0.12f, btnR, t)
+        }
     }
 
     private fun drawEqualizerBars(c: Canvas, left: Float, right: Float, baseY: Float, maxH: Float, mirror: Boolean, t: ThemePalette) {
@@ -557,7 +571,7 @@ class DynamicVectorMediaStageView @JvmOverloads constructor(
         playRect.set(cx - hit, cy - hit, cx + hit, cy + hit)
         nextRect.set(cx + gap - hit, cy - hit, cx + gap + hit, cy + hit)
 
-        p.color = Color.WHITE
+        p.color = t.accentBright
         // Prev |<
         val px = cx - gap
         c.drawRect(px - r * 0.46f, cy - r * 0.42f, px - r * 0.30f, cy + r * 0.42f, p)

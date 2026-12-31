@@ -517,7 +517,9 @@ class DashboardController(
                     visualizerStyle = prefs.spectrumStyle
                     primaryColor = currentTheme.accentBright
                     secondaryColor = currentTheme.accent
-                    if (svc != null) attachAudioSession(svc.exoPlayer.audioSessionId)
+                    val radioSource = svc?.let { it.currentIsRadio && it.currentUrl.isNotBlank() } == true
+                    useRealPcm = radioSource
+                    attachAudioSession(if (radioSource) svc!!.exoPlayer.audioSessionId else 0)
                     isAnimating = svc?.exoPlayer?.isPlaying == true
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
                     setOnClickListener {
@@ -621,6 +623,16 @@ class DashboardController(
             controls.alpha = 1f
             controls.postDelayed(hideOverlay, 4000L)
         }
+        val updateWebTitle = object : Runnable {
+            override fun run() {
+                if (!isWeb || !stage.isAttachedToWindow) return
+                val webTitle = (content as? android.webkit.WebView)?.title?.trim().orEmpty()
+                if (webTitle.isNotBlank() && webTitle !in setOf("YouTube", "YouTube Music")) {
+                    homeInlineTitle?.text = webTitle
+                }
+                stage.postDelayed(this, 1_000L)
+            }
+        }
         onStageTouched = { revealOverlay() }
         onVideoDoubleTap = {
             val target = when (mode) {
@@ -634,10 +646,12 @@ class DashboardController(
         stage.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(view: View) {
                 revealOverlay()
+                if (isWeb) stage.post(updateWebTitle)
             }
             override fun onViewDetachedFromWindow(view: View) {
                 controlsOverlay?.removeCallbacks(hideOverlay)
                 controlsOverlay?.animate()?.cancel()
+                stage.removeCallbacks(updateWebTitle)
             }
         })
         return stage
@@ -654,7 +668,11 @@ class DashboardController(
             visualizerStyle = prefs.spectrumStyle
             primaryColor = currentTheme.accentBright
             secondaryColor = currentTheme.accent
-            if (!isWeb) getPlaybackService()?.let { attachAudioSession(it.exoPlayer.audioSessionId) }
+            val svc = getPlaybackService()
+            val matchingSource = !isWeb && (mode == "tv" || mode == "media") &&
+                svc?.let { !it.currentIsRadio && it.currentUrl.isNotBlank() } == true
+            useRealPcm = matchingSource
+            attachAudioSession(if (matchingSource) svc!!.exoPlayer.audioSessionId else 0)
             isAnimating = true
             alpha = 0.68f
             layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 200f), UiFactory.dp(context, 58f), Gravity.TOP or Gravity.END).apply {
@@ -666,22 +684,25 @@ class DashboardController(
         panel.addView(spectrum)
         val titleLabel = TextView(context).apply {
             text = title
-            textSize = 11f
+            textSize = 18f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(currentTheme.accentBright)
-            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            gravity = Gravity.CENTER_VERTICAL or Gravity.END
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(UiFactory.dp(context, 8f), UiFactory.dp(context, 3f), UiFactory.dp(context, 8f), UiFactory.dp(context, 3f))
-            setBackgroundColor(Color.parseColor("#55303030"))
-            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 184f), UiFactory.dp(context, 32f), Gravity.BOTTOM or Gravity.START).apply {
-                setMargins(UiFactory.dp(context, 6f), 0, 0, UiFactory.dp(context, 54f))
+            setPadding(0, UiFactory.dp(context, 2f), UiFactory.dp(context, 6f), UiFactory.dp(context, 2f))
+            setShadowLayer(UiFactory.dp(context, 3f).toFloat(), 0f, UiFactory.dp(context, 1f).toFloat(), Color.BLACK)
+            layoutParams = FrameLayout.LayoutParams(UiFactory.dp(context, 220f), UiFactory.dp(context, 36f), Gravity.TOP or Gravity.END).apply {
+                setMargins(0, UiFactory.dp(context, 64f), UiFactory.dp(context, 6f), 0)
             }
         }
         homeInlineTitle = titleLabel
-        panel.addView(titleLabel)
-        val controlsDock = FrameLayout(context).apply {
+        val homeHud = FrameLayout(context).apply {
             tag = "home_media_controls"
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        }
+        homeHud.addView(titleLabel)
+        val controlsDock = FrameLayout(context).apply {
             layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
         }
         val transport = LinearLayout(context).apply {
@@ -780,7 +801,8 @@ class DashboardController(
                 controlHitZones.add(actions)
             }
         }
-        panel.addView(controlsDock)
+        homeHud.addView(controlsDock)
+        panel.addView(homeHud)
         spectrum.bringToFront()
         return panel
     }
@@ -1194,14 +1216,9 @@ class DashboardController(
             val playing = currentIsPlaying || (svc?.exoPlayer?.isPlaying == true)
             vStage.isPlaying = playing
             val title = currentPlayingTitle.ifBlank { svc?.currentTitle.orEmpty() }
-            if (title.isNotBlank() && title != "Radyom Hazır") {
-                vStage.radioLabel = if (svc?.currentIsVideo == true) "Canlı TV" else title
-                val freqMatch = Regex("""\d{2,3}\.\d""").find(title)
-                vStage.radioFreq = if (freqMatch != null) "${freqMatch.value} MHz" else if (playing) "CANLI" else "Hazır"
-            } else {
-                vStage.radioLabel = "Radyo"
-                vStage.radioFreq = "89.5 MHz"
-            }
+            vStage.radioLabel = title.takeIf { it.isNotBlank() && it != "Radyom Hazır" }
+                ?: if (activeHeroTab == "radio") "Radyo" else ""
+            vStage.radioFreq = ""
         }
     }
 
@@ -1507,8 +1524,16 @@ class DashboardController(
         if ((activeHeroTab == "tv" || activeHeroTab == "media") && isVideo && svc != null && heroPlayerView != null) {
             if (heroPlayerView?.player != svc.exoPlayer) heroPlayerView?.player = svc.exoPlayer
         }
-        if (svc != null && heroSpectrumView != null) {
-            heroSpectrumView?.attachAudioSession(svc.exoPlayer.audioSessionId)
+        if (heroSpectrumView != null) {
+            val matchingSource = svc?.let {
+                it.currentUrl.isNotBlank() && when (activeHeroTab) {
+                    "radio" -> it.currentIsRadio
+                    "tv", "media" -> !it.currentIsRadio
+                    else -> false
+                }
+            } == true
+            heroSpectrumView?.useRealPcm = matchingSource
+            heroSpectrumView?.attachAudioSession(if (matchingSource) svc!!.exoPlayer.audioSessionId else 0)
         }
         syncVectorHeroState()
     }
