@@ -63,6 +63,7 @@ dependencies {
     implementation("androidx.cardview:cardview:1.0.0")
     implementation("androidx.media:media:1.7.0")
     implementation("androidx.car.app:app:1.4.0")
+    implementation("androidx.car.app:app-projected:1.4.0")
     implementation("androidx.webkit:webkit:1.11.0")
 
     // Media3 ExoPlayer (HLS / Live TV / IPTV / Radio / Local Media)

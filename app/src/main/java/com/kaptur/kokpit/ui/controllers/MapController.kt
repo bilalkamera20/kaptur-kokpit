@@ -239,9 +239,21 @@ class MapController(
         routeBtns.addView(UiFactory.pillButton(context, "Google Maps'te Aç", theme, true) {
             activeRoute?.let { r ->
                 val uri = Uri.parse("google.navigation:q=${r.destLat},${r.destLon}")
-                val intent = Intent(Intent.ACTION_VIEW, uri).setPackage("com.google.android.apps.maps")
-                try { context.startActivity(intent) } catch (_: Exception) {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://maps.google.com/?daddr=${r.destLat},${r.destLon}")))
+                val intent = Intent(Intent.ACTION_VIEW, uri)
+                    .setPackage("com.google.android.apps.maps")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                try {
+                    context.startActivity(intent)
+                } catch (_: Exception) {
+                    val fallbackIntent = Intent(
+                        Intent.ACTION_VIEW,
+                        Uri.parse("https://maps.google.com/?daddr=${r.destLat},${r.destLon}")
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    try {
+                        context.startActivity(fallbackIntent)
+                    } catch (_: Exception) {
+                        Toast.makeText(context, "Harita uygulaması açılamadı", Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         })
@@ -418,6 +430,18 @@ class MapController(
     fun invalidateMapSize() {
         if (mapReady) eval("invalidate()")
         if (previewMapReady) evalPreview("invalidate()")
+    }
+
+    fun zoomIn() {
+        if (mapReady) eval("zoomIn()")
+    }
+
+    fun zoomOut() {
+        if (mapReady) eval("zoomOut()")
+    }
+
+    fun recenter() {
+        if (mapReady) eval("recenter()")
     }
 
     fun saveCurrentLocation(type: String, label: String) {
