@@ -118,6 +118,23 @@ object Themes {
             textSecondary = Color.parseColor("#E9D5FF"),
             patternColor = Color.parseColor("#1CFB7185")
         )
+        ,
+        ThemePalette(
+            id = "electric_blue",
+            name = "Neon · Elektrik Mavisi",
+            patternType = "speedlines",
+            bgTop = Color.parseColor("#050916"),
+            bgBottom = Color.parseColor("#02040B"),
+            cardBg = Color.parseColor("#E40A1428"),
+            cardBgAlt = Color.parseColor("#EE101F3B"),
+            cardStroke = Color.parseColor("#AA168BFF"),
+            accent = Color.parseColor("#168BFF"),
+            accentSecondary = Color.parseColor("#B14CFF"),
+            accentSoft = Color.parseColor("#33168BFF"),
+            textPrimary = Color.parseColor("#F4F8FF"),
+            textSecondary = Color.parseColor("#A9B9D4"),
+            patternColor = Color.parseColor("#26168BFF")
+        )
     )
 
     fun byId(id: String): ThemePalette = ALL.firstOrNull { it.id == id } ?: ALL.first()
